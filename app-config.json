@@ -1,0 +1,21 @@
+{
+  "mode": "supabase",
+  "supabaseUrl": "https://rxdujiegxjuykstzrmzd.supabase.co",
+  "supabaseKey": "sb_publishable_jgBmE3wtTNVCWs1aq9087g_iAg_ktQa",
+  "title": "100 к 1",
+  "playerPin": "2027",
+  "hostPin": "1217",
+  "teamCount": 5,
+  "teamNames": [],
+  "defaultSeconds": 30,
+  "music": [
+    "music/track1.mp3",
+    "music/track2.mp3",
+    "music/track3.mp3",
+    "music/track4.mp3",
+    "music/track5.mp3",
+    "music/track6.mp3",
+    "music/track7.mp3"
+  ],
+  "finalMusic": "music/final.mp3"
+}

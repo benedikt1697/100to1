@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru" class="host">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Панель ведущего</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>❄</text></svg>">
+<link rel="stylesheet" href="css/festive.css">
+</head>
+<body>
+<div id="conn" class="conn" hidden></div>
+
+<div id="gate" class="panel" hidden>
+  <form class="card gate">
+    <h2>Панель ведущего</h2>
+    <label>ПИН ведущего<input id="gate-pin" maxlength="8" autocomplete="off" required></label>
+    <p id="gate-err" class="err"></p>
+    <button class="btn primary" type="submit">Войти</button>
+  </form>
+</div>
+
+<div id="app" class="panel" hidden>
+  <header>
+    <h1 id="title">Панель ведущего</h1>
+    <button class="btn" id="copy">🔗 Скопировать ссылку и ПИН</button>
+    <button class="btn" id="music">🎵 Музыка у игроков</button>
+    <button class="btn" id="undo" disabled title="Ctrl+Z">↩ Отменить</button>
+    <button class="btn danger" data-act="reset">Сбросить игру</button>
+  </header>
+  <section id="stage" class="stage"></section>
+  <section id="teams"></section>
+</div>
+
+<div id="dlg" class="dlg" hidden>
+  <div class="card">
+    <div id="dlg-body"></div>
+    <div class="actions">
+      <button class="btn primary" id="dlg-save">Сохранить</button>
+      <button class="btn" id="dlg-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/logic.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/decor.js"></script>
+<script src="js/common.js"></script>
+<script src="js/panel.js"></script>
+</body>
+</html>

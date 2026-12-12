@@ -1,0 +1,275 @@
+/* Страница игрока: весь игровой экран — общее видно всем, командное только своей команде */
+(async function () {
+  'use strict';
+  var L = window.L100Logic, C = window.L100, A = window.L100Audio, D = window.L100Decor;
+  var esc = C.esc, app = document.getElementById('app'), hint = document.getElementById('soundhint');
+  var cfg, questions, sync, me = null;
+  var state = L.normalize(null), teams = [], players = [], prev = null, key = '';
+  var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1;
+  var wasUp = false, tickSec = -1, tickN = 0, teamsDirty = true, playersDirty = true;
+  var freshLines = [], freshCards = [], freshMiss = false;
+
+  try {
+    var c = await C.loadConfig();
+    cfg = c.cfg; questions = c.questions;
+  } catch (e) { return C.fatal(e.message); }
+  sync = C.createSync(cfg);
+  document.title = cfg.title;
+  me = loadMe();
+  A.setPlaylist(cfg.music, cfg.finalMusic);
+  D.init();
+  try { A.setVolume((localStorage.getItem('g100.vol') || 60) / 100); } catch (e) { A.setVolume(.6); }
+
+  /* Браузер даёт звук только после первого клика — подсказываем, если его ещё не было */
+  setTimeout(function () { hint.hidden = A.unlocked() || !cfg.music.length; }, 1500);
+  A.onUnlock(function () { hint.hidden = true; });
+  document.addEventListener('pointerdown', function () { A.unlock(); });
+  document.addEventListener('keydown', function () { A.unlock(); });
+
+  /* Личность игрока: в sessionStorage — чтобы в локальном режиме каждая вкладка была отдельным игроком.
+     В онлайн-игре дублируем в localStorage, чтобы после открытия ссылки в новой вкладке не входить заново */
+  function loadMe() {
+    try { return JSON.parse(sessionStorage.getItem('g100.me') || (cfg.mode !== 'local' && localStorage.getItem('g100.me')) || 'null'); } catch (e) { return null; }
+  }
+  function saveMe() {
+    var s = JSON.stringify(me);
+    try { sessionStorage.setItem('g100.me', s); if (cfg.mode !== 'local') localStorage.setItem('g100.me', s); } catch (e) { /* хранилище недоступно */ }
+  }
+  function myTeam() { for (var i = 0; i < teams.length; i++) if (teams[i].id === me.team) return teams[i]; return null; }
+  function bump() { teamsDirty = true; playersDirty = true; }
+
+  /* Одновременные обновления (опрос и «проснувшаяся» вкладка) не должны входить в игру дважды: пока одно идёт, другое пропускается */
+  var refreshing = false;
+  async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      var inLobby = state.phase === 'lobby' || !me || !me.team;
+      var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, inLobby && playersDirty ? sync.listPlayers() : null]);
+      state = L.normalize(r[0]);
+      if (r[1]) { teams = r[1]; teamsDirty = false; }
+      if (me && me.team > cfg.teamCount) { me.team = 0; saveMe(); }
+      if (me && (state.phase === 'lobby' || !me.team)) {
+        if (r[2]) { players = r[2]; playersDirty = false; }
+        // игру сбросили — запись игрока стёрлась, заходим заново (снова без команды)
+        if (!players.some(function (p) { return p.id === me.id; })) {
+          me.id = (await sync.join(me.name, 0)).id; saveMe();
+          players = await sync.listPlayers(); playersDirty = false;
+        }
+        // ведущий посадил или пересадил игрока — подтягиваем его команду
+        var row = players.filter(function (p) { return p.id === me.id; })[0];
+        if (row && (row.team_id || 0) !== me.team) { me.team = row.team_id || 0; saveMe(); teamsDirty = true; }
+      }
+      computeFresh();
+      draw();
+      effects();
+    } finally { refreshing = false; }
+  }
+
+  /* Что изменилось с прошлого опроса: для анимаций и звуков */
+  function hit(st, i) { var c = st.credits[i]; return Number.isInteger(c) && st.revealed.indexOf(c) >= 0; }
+  function computeFresh() {
+    freshLines = []; freshCards = []; freshMiss = false;
+    if (!prev || state.phase !== 'results' || prev.phase !== 'results' || prev.round !== state.round) return;
+    state.revealed.forEach(function (k) { if (prev.revealed.indexOf(k) < 0) freshLines.push(k); });
+    for (var i = 0; i < state.credits.length; i++) if (!hit(prev, i) && hit(state, i)) freshCards.push(i);
+    var my = me && me.team ? me.team - 1 : -1;
+    freshMiss = my >= 0 && prev.credits[my] == null && state.credits[my] === -1;
+  }
+
+  function effects() {
+    var my = me && me.team ? me.team - 1 : -1;
+    if (prev && prev.phase !== state.phase) {
+      if (state.phase === 'answering') A.sfx.start();
+      else if (state.phase === 'results') A.sfx.show();
+      else if (state.phase === 'final') { A.sfx.fanfare(); D.celebrate(); }
+      if (state.phase !== 'final') D.calm();
+    }
+    if (prev && state.phase === 'results') {
+      freshLines.forEach(function (k) {
+        if (my >= 0 && state.credits[my] === k) { A.sfx.win(); D.firework(); } else A.sfx.ding();
+      });
+      if (freshMiss) A.sfx.gong();
+    }
+    // музыка: в обсуждении — тихо, на итогах — праздничная
+    A.setMode(state.music ? (state.phase === 'final' ? 'final' : 'bg') : 'off', state.phase === 'final' ? 1 : state.phase === 'answering' ? .25 : .6);
+    prev = JSON.parse(JSON.stringify(state));
+  }
+
+  /* Перерисовка только когда данные изменились — иначе опрос стирал бы то, что игрок печатает */
+  function draw(force) {
+    var names = C.teamNames(cfg, teams), now = Date.now(), up = L.isTimeUp(state, now);
+    var inLobby = state.phase === 'lobby' || !me || !me.team;
+    var k = me
+      ? [JSON.stringify(state), JSON.stringify(myTeam()), names.join('|'), up ? 'up' : '', me.team, editingRound, freshLines.join(), freshCards.join(), freshMiss,
+         inLobby ? players.map(function (p) { return p.id + ':' + p.team_id + ':' + (C.isOnline(p, now) ? 1 : 0); }).join(',') : ''].join('|')
+      : ['join', names.join('|'), joinErr, state.music].join('|');
+    if (!force && k === key) return;
+    key = k;
+    document.body.classList.toggle('welcome', state.phase === 'lobby');
+    app.innerHTML = !me ? viewJoin() : !me.team ? viewWaiting() : state.phase === 'lobby' ? viewLobby(names)
+      : state.phase === 'answering' ? viewAnswering(names) : state.phase === 'results' ? viewResults(names) : viewFinal(names);
+    bind();
+    freshLines.forEach(function (k) { D.pop('.line[data-k="' + k + '"]'); });
+    if (freshMiss) { var card = app.querySelector('.tcard[data-team="' + (me.team - 1) + '"]'); if (card) card.classList.add('shake'); }
+  }
+
+  function roundLabel() { return 'Раунд ' + (state.round + 1) + ' из ' + questions.length; }
+  function volHTML() {
+    var v = Math.round(A.getVolume() * 100);
+    return '<label class="vol" title="Громкость музыки и звуков">' + (v ? '🔊' : '🔇') + '<input id="vol" type="range" min="0" max="100" value="' + v + '"></label>';
+  }
+  function topHTML(tag, names, withTimer) {
+    return '<div class="top"><span class="round">' + roundLabel() + '<span class="tag">' + tag + '</span></span><span class="grow"></span>' +
+      (me.team ? '<span class="team-pill">' + C.icon(cfg, me.team - 1) + ' ' + esc(names[me.team - 1]) + '</span>' : '') + volHTML() + (withTimer ? C.timerHTML() : '') + '</div>';
+  }
+  var lobbyTop = '<div class="top"><span class="grow"></span>' + volHTML() + '</div>';
+  var emblem = '<div class="logo" aria-hidden="true">❄</div>';   // эмблема над заголовком, рисуется кодом
+
+  function viewJoin() {
+    return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title">' + esc(cfg.title) + '</h1>' +
+      '<form id="join" class="card joincard">' + (joinErr ? '<p class="err">' + esc(joinErr) + '</p>' : '') +
+      '<label>Ваше имя<input name="name" maxlength="30" required autocomplete="off" placeholder="Как зовут коллеги"></label>' +
+      '<label>ПИН<input name="pin" maxlength="8" required autocomplete="off" placeholder="Скажет ведущий"></label>' +
+      '<button class="btn primary" type="submit">Войти в игру</button></form></div>' + D.forest();
+  }
+
+  function viewWaiting() {
+    return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title">' + esc(cfg.title) + '</h1>' +
+      '<div class="card joincard"><div class="mebar"><span class="meteam">' + esc(me.name) + ', вы в списке игры</span></div>' +
+      '<p class="waiting">Ведущий распределит вас по командам — ждите</p><p class="muted small"><a href="#" id="quit">Это не я — выйти</a></p></div></div>' + D.forest();
+  }
+
+  function viewLobby(names) {
+    var now = Date.now();
+    return lobbyTop + '<div class="wrap">' + emblem + '<h1 class="title md">' + esc(cfg.title) + '</h1>' +
+      '<div class="card myteam"><div class="mebar"><span class="meteam">' + C.icon(cfg, me.team - 1) + ' Вы в команде «' + esc(names[me.team - 1]) + '»</span><span class="muted">' + esc(me.name) + '</span></div>' +
+      '<form id="rename" class="rowform"><input name="name" maxlength="30" autocomplete="off" placeholder="Придумайте название команды"><button class="btn">Сохранить</button></form>' +
+      '<p class="waiting">Ждём начала игры — оставьте вкладку открытой</p></div>' +
+      '<div class="tcards" style="--n:' + names.length + '">' + names.map(function (nm, i) {
+        var members = players.filter(function (p) { return p.team_id === i + 1; });
+        return '<div class="tcard' + (i === me.team - 1 ? ' mine' : '') + '"><div class="tname">' + C.icon(cfg, i) + ' ' + esc(nm) + '</div><div class="members">' +
+          (members.map(function (p) { return '<span class="mem' + (C.isOnline(p, now) ? '' : ' off') + '">' + esc(p.name) + '</span>'; }).join('') || '<span class="muted">пока никого</span>') +
+          '</div></div>';
+      }).join('') + '</div></div>' + D.forest();
+  }
+
+  function viewAnswering(names) {
+    var q = questions[state.round], cur = myTeam() ? myTeam().answer : null, locked = L.isTimeUp(state, Date.now());
+    var html = '<div class="wrap">' + topHTML(q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод', names, true) + '<h1 class="q">' + esc(q.question) + '</h1>';
+    if (q.type === 'choice') {
+      html += '<div class="choices">' + q.answers.map(function (a, i) {
+        var on = cur != null && +cur === i;
+        return '<button class="choice' + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span>' + esc(a.text) + '</span>' + (on ? '<span class="tick">✓</span>' : '') + '</button>';
+      }).join('') + '</div>';
+      html += locked ? (cur == null ? '<p class="hint">Ваша команда не успела ответить</p>' : '')
+        : (cur != null ? '<p class="hint ok">✓ Ответ принят — можно изменить до конца времени</p>' : '<p class="hint">Выберите один вариант на команду</p>');
+    } else if (cur && editingRound !== state.round) {
+      html += '<p class="accepted">✅ Ответ принят: <b>«' + esc(cur) + '»</b></p>' + (locked ? '' : '<button class="btn" id="edit">Изменить ответ</button>');
+    } else {
+      html += '<form id="free" class="rowform"><input name="text" maxlength="60" autocomplete="off" placeholder="' + esc(q.placeholder || 'Напишите ответ команды') + '"' + (locked ? ' disabled' : '') + '>' +
+        '<button class="btn primary" type="submit"' + (locked ? ' disabled' : '') + '>Ответить</button></form>';
+    }
+    if (q.type === 'free') html += '<p class="hint">Ответ видит только ваша команда — чужие откроются после конца обсуждения</p>';
+    return html + '</div>' + C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
+  }
+
+  function viewResults(names) {
+    var q = questions[state.round];
+    return '<div class="wrap">' + topHTML('голоса команд', names, false) + '<h1 class="q small">' + esc(q.question) + '</h1>' +
+      C.teamCards(state, q, names, cfg, me.team - 1, freshCards) + C.linesHTML(state, q, freshLines) + '</div>' +
+      C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
+  }
+
+  function viewFinal(names) {
+    return '<div class="wrap center">' + emblem + '<h1 class="title">Итоги игры</h1>' +
+      '<div class="finalrow">' + D.tree(15) + C.podiumHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1) + D.tree(15) + '</div></div>';
+  }
+
+  function bind() {
+    var fail = function (e) { C.setErr('Не получилось: ' + (e.message || e)); };
+    var vol = document.getElementById('vol');
+    if (vol) vol.oninput = function () {
+      A.setVolume(this.value / 100);
+      try { localStorage.setItem('g100.vol', this.value); } catch (e) { /* хранилище недоступно — громкость не запомнится */ }
+      this.parentNode.firstChild.nodeValue = this.value === '0' ? '🔇' : '🔊';
+    };
+    var join = document.getElementById('join');
+    if (join) {
+      // набранное переживает перерисовку (например, после «Неверный ПИН»)
+      join.elements.name.value = joinDraft.name;
+      join.elements.pin.value = joinDraft.pin;
+      join.elements.name.oninput = function () { joinDraft.name = this.value; };
+      join.elements.pin.oninput = function () { joinDraft.pin = this.value; };
+      join.onsubmit = async function (e) {
+        e.preventDefault();
+        var name = join.elements.name.value.trim().slice(0, 30) || 'Игрок';
+        if (join.elements.pin.value.trim() !== String(cfg.playerPin).trim()) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
+        try {
+          var row = await sync.join(name, 0);   // команду назначит ведущий
+          me = { id: row.id, name: name, team: row.team_id || 0 }; saveMe();
+          joinErr = ''; joinDraft = { name: '', pin: '' };
+          bump(); await refresh();
+        } catch (err) { fail(err); }
+      };
+    }
+    var quit = document.getElementById('quit');
+    if (quit) quit.onclick = function (e) {
+      e.preventDefault();
+      me = null;
+      try { sessionStorage.removeItem('g100.me'); localStorage.removeItem('g100.me'); } catch (err) { /* хранилище недоступно */ }
+      key = ''; draw();
+    };
+    var ren = document.getElementById('rename');
+    if (ren) {
+      ren.elements.name.value = nameDraft;
+      ren.elements.name.oninput = function () { nameDraft = this.value; };
+      ren.onsubmit = async function (e) {
+        e.preventDefault();
+        try { await sync.setTeam(me.team, { name: nameDraft.trim().slice(0, 30) || C.defaultTeamName(me.team - 1) }); nameDraft = ''; bump(); await refresh(); } catch (err) { fail(err); }
+      };
+    }
+    var edit = document.getElementById('edit');
+    if (edit) edit.onclick = function () { editingRound = state.round; freeDraft = ''; key = ''; draw(); };
+    var free = document.getElementById('free');
+    if (free) {
+      free.elements.text.value = freeDraft;
+      free.elements.text.oninput = function () { freeDraft = this.value; };
+      free.onsubmit = async function (e) {
+        e.preventDefault();
+        var v = free.elements.text.value.trim().slice(0, 60);
+        if (!v) return;
+        try { await sync.setTeam(me.team, { answer: v }); editingRound = -1; freeDraft = ''; bump(); await refresh(); } catch (err) { fail(err); }
+      };
+    }
+    Array.prototype.forEach.call(app.querySelectorAll('.choice'), function (b) {
+      b.onclick = async function () {
+        Array.prototype.forEach.call(app.querySelectorAll('.choice'), function (x) { x.classList.toggle('on', x === b); });
+        try { await sync.setTeam(me.team, { answer: +b.dataset.a }); bump(); await refresh(); } catch (err) { fail(err); }
+      };
+    });
+  }
+
+  function tick() {
+    var now = Date.now();
+    if (state.phase !== 'answering') { wasUp = false; return; }
+    var left = C.drawTimer(state, L.secondsFor(questions[state.round], cfg)), up = left <= 0;
+    if (!up && left <= 5000 && Math.ceil(left / 1000) !== tickSec) { tickSec = Math.ceil(left / 1000); A.sfx.tick(); }
+    if (up !== wasUp) { wasUp = up; if (up) A.sfx.timeup(); key = ''; draw(); }
+  }
+
+  /* «Сердцебиение»: по нему панель ведущего видит, кто сейчас на связи */
+  function heartbeat() { if (me && me.id && !document.hidden) sync.touch(me.id).catch(function () {}); }
+
+  draw();
+  C.loop(function () {
+    tickN++;
+    if (tickN % 4 === 0) teamsDirty = true;
+    if (tickN % 3 === 0) playersDirty = true;
+    return refresh();
+  }, 600);
+  setInterval(tick, 200);
+  setInterval(heartbeat, 15000);
+  setInterval(function () { if (state.phase === 'final') D.firework(); }, 2400);
+  C.onWake(function () { heartbeat(); bump(); return refresh(); });
+})();

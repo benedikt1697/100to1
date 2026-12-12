@@ -1,0 +1,1 @@
+@echo off`r`nrem Local check: the host panel and one player page in the browser.`r`nrem Every new tab of http://localhost:8137/ is a separate player.`r`ncd /d "%~dp0"`r`nstart "100to1 local server" /min cmd /c "node serve.js 8137"`r`ntimeout /t 2 /nobreak >nul`r`nstart "" http://localhost:8137/panel.html`r`ntimeout /t 1 /nobreak >nul`r`nstart "" http://localhost:8137/`r`n
