@@ -16,6 +16,8 @@
   sync = C.createSync(cfg);
   document.title = cfg.title;
   me = loadMe();
+  // в режиме firebase ПИН — ключ к базе: ПИН, восстановленный из памяти, проверяем до первого опроса
+  if (me && cfg.mode === 'firebase' && !(await sync.unlock(me.pin || '').catch(function () { return false; }))) me = null;
   A.setPlaylist(cfg.music, cfg.finalMusic);
   D.init();
   try { A.setVolume((localStorage.getItem('g100.vol') || 60) / 100); } catch (e) { A.setVolume(.6); }
@@ -41,7 +43,7 @@
   /* Одновременные обновления (опрос и «проснувшаяся» вкладка) не должны входить в игру дважды: пока одно идёт, другое пропускается */
   var refreshing = false;
   async function refresh() {
-    if (refreshing) return;
+    if (refreshing || sync.locked()) return;   // без ПИНА читать базу нечем — это не «нет связи»
     refreshing = true;
     try {
       var inLobby = state.phase === 'lobby' || !me || !me.team;
@@ -130,7 +132,7 @@
     return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title">' + esc(cfg.title) + '</h1>' +
       '<form id="join" class="card joincard">' + (joinErr ? '<p class="err">' + esc(joinErr) + '</p>' : '') +
       '<label>Ваше имя<input name="name" maxlength="30" required autocomplete="off" placeholder="Как зовут коллеги"></label>' +
-      '<label>ПИН<input name="pin" maxlength="8" required autocomplete="off" placeholder="Скажет ведущий"></label>' +
+      '<label>ПИН<input name="pin" maxlength="30" required autocomplete="off" placeholder="Скажет ведущий"></label>' +
       '<button class="btn primary" type="submit">Войти в игру</button></form></div>' + D.forest();
   }
 
@@ -204,10 +206,14 @@
       join.onsubmit = async function (e) {
         e.preventDefault();
         var name = join.elements.name.value.trim().slice(0, 30) || 'Игрок';
-        if (join.elements.pin.value.trim() !== String(cfg.playerPin).trim()) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
+        var typed = join.elements.pin.value.trim(), ok = false;
+        try { ok = await sync.unlock(typed); } catch (err) { return fail(err); }
+        if (!ok) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
         try {
           var row = await sync.join(name, 0);   // команду назначит ведущий
-          me = { id: row.id, name: name, team: row.team_id || 0 }; saveMe();
+          me = { id: row.id, name: name, team: row.team_id || 0 };   // ПИН запоминаем только там, где он — ключ
+          if (cfg.mode === 'firebase') me.pin = typed;
+          saveMe();
           joinErr = ''; joinDraft = { name: '', pin: '' };
           bump(); await refresh();
         } catch (err) { fail(err); }

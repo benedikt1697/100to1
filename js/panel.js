@@ -15,17 +15,25 @@
   D.init();
   try { undoStack = JSON.parse(sessionStorage.getItem('g100.undo') || '[]'); } catch (e) { undoStack = []; }
 
-  var hostPin = String(cfg.hostPin).trim(), savedHost = '';
-  try { savedHost = localStorage.getItem('g100.host'); } catch (e) { /* хранилище недоступно */ }
+  // режим firebase: ПИНа в настройках нет, введённый ПИН проверяется по контрольной шифровке в базе-транспорте
+  var enc = cfg.mode === 'firebase', hostPin = String(cfg.hostPin || '').trim(), savedHost = '';
+  try { savedHost = localStorage.getItem('g100.host') || ''; } catch (e) { /* хранилище недоступно */ }
   $('title').textContent = cfg.title + ' — панель ведущего';
   document.title = cfg.title + ' — панель ведущего';
-  gate.querySelector('form').onsubmit = function (e) {
-    e.preventDefault();
-    if ($('gate-pin').value.trim() !== hostPin) { $('gate-err').textContent = 'Неверный ПИН ведущего'; return; }
-    try { localStorage.setItem('g100.host', hostPin); } catch (err) { /* хранилище недоступно */ }
-    start();
-  };
-  if (savedHost === hostPin) start(); else gate.hidden = false;
+  function enter() {
+    gate.querySelector('form').onsubmit = async function (e) {
+      e.preventDefault();
+      var typed = $('gate-pin').value.trim(), ok = false;
+      if (enc) { try { ok = await sync.unlock(typed); } catch (err) { ok = false; } } else ok = typed === hostPin;
+      if (!ok) { $('gate-err').textContent = 'Неверный ПИН'; return; }
+      try { localStorage.setItem('g100.host', typed); } catch (err) { /* хранилище недоступно */ }
+      start();
+    };
+    gate.hidden = false;
+  }
+  // ПИН, введённый в прошлый раз, проверяем снова: его могли сменить
+  if (enc && savedHost) sync.unlock(savedHost).then(function (ok) { ok ? start() : enter(); }, enter);
+  else if (!enc && savedHost === hostPin && hostPin) start(); else enter();
 
   async function start() {
     gate.hidden = true; app.hidden = false;
@@ -252,7 +260,7 @@
 
   $('copy').onclick = function () {
     // страница игры лежит рядом с панелью: сайт может жить не в корне адреса (например, имя.github.io/100to1/)
-    var text = '🎮 Игра «' + cfg.title + '»: ' + location.href.replace(/panel\.html.*$/, '') + ' — ПИН: ' + cfg.playerPin;
+    var text = '🎮 Игра «' + cfg.title + '»: ' + location.href.replace(/panel\.html.*$/, '') + ' — ПИН: ' + sync.getPin();
     var done = function () {
       $('copy').textContent = '✅ Скопировано';
       setTimeout(function () { $('copy').textContent = '🔗 Скопировать ссылку и ПИН'; }, 1500);

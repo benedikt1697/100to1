@@ -1,10 +1,8 @@
 {
-  "mode": "supabase",
-  "supabaseUrl": "https://rxdujiegxjuykstzrmzd.supabase.co",
-  "supabaseKey": "sb_publishable_jgBmE3wtTNVCWs1aq9087g_iAg_ktQa",
+  "mode": "firebase",
+  "firebaseUrl": "https://to1-a7e88-default-rtdb.europe-west1.firebasedatabase.app",
+  "check": "FB7K5KNgBeozCzvU7uVfxYdJ77uEvzLnMMbG7zgz41Y=",
   "title": "100 к 1",
-  "playerPin": "2027",
-  "hostPin": "1217",
   "teamCount": 5,
   "teamNames": [],
   "defaultSeconds": 30,

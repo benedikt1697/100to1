@@ -1,6 +1,7 @@
-/* Транспорт — где живут данные игры. Одинаковый набор методов у обоих режимов:
+/* Транспорт — где живут данные игры. Одинаковый набор методов у всех режимов:
    'local'    — localStorage этого браузера: проверка игры в нескольких вкладках на одном компьютере
-   'supabase' — база Supabase через REST: онлайн-игра */
+   'supabase' — база Supabase через REST: онлайн-игра
+   'firebase' — база Firebase через REST, всё в шифре, ключ — ПИН игры (см. fire) */
 window.L100Sync = (function () {
   'use strict';
 
@@ -44,6 +45,9 @@ window.L100Sync = (function () {
     function listPlayers() { return req('players?order=last_seen.desc&select=id,name,team_id,last_seen', 'GET'); }
 
     return {
+      unlock: function (p) { return Promise.resolve(String(p).trim() === String(cfg.playerPin || '').trim()); },
+      locked: function () { return false; },
+      getPin: function () { return String(cfg.playerPin || ''); },
       getGame: function () { return req('game?id=eq.1&select=state', 'GET').then(function (r) { return r && r[0] ? r[0].state : null; }); },
       setGame: function (state) { return req('game?', 'POST', { id: 1, state: state }, 'resolution=merge-duplicates,return=minimal'); },
       listTeams: listTeams,
@@ -75,6 +79,124 @@ window.L100Sync = (function () {
     };
   }
 
+  /* —— Firebase Realtime Database (REST) ——
+     Адрес базы знает каждый, у кого есть ссылка на игру, поэтому в базу уходит только шифр.
+     Ключ выводится из ПИНа игры, а самого ПИНА на сайте нет: в настройке лежит лишь контрольная
+     шифровка, по которой страница проверяет введённый ПИН. Посторонний без ПИНА видит набор {v: "..."} */
+  function fire(cfg) {
+    var base = String(cfg.firebaseUrl).replace(/\/+$/, '') + '/';
+    var key = null, pin = '';
+    var enc8 = new TextEncoder(), dec8 = new TextDecoder();
+    function toB64(buf) { var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); }
+    function fromB64(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+    async function derive(p) {
+      var mat = await crypto.subtle.importKey('raw', enc8.encode(p), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc8.encode('100to1-v1'), iterations: 100000, hash: 'SHA-256' }, mat, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    async function sealWith(k, value) {
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, enc8.encode(JSON.stringify(value)));
+      return { v: toB64(iv) + toB64(ct) };   // первые 16 знаков — вектор, дальше шифр
+    }
+    async function openWith(k, cell) {
+      if (!cell || typeof cell.v !== 'string' || cell.v.length < 24) return null;
+      var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(cell.v.slice(0, 16)) }, k, fromB64(cell.v.slice(16)));
+      return JSON.parse(dec8.decode(plain));
+    }
+    async function seal(fields) { var out = {}; for (var f in fields) out[f] = await sealWith(key, fields[f]); return out; }
+    async function openRow(id, row) { var out = { id: id }; if (!row) return out; for (var f in row) out[f] = await openWith(key, row[f]); return out; }
+
+    function attempt(path, method, body) {
+      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 12000);
+      return fetch(base + path, {
+        method: method, cache: 'no-store', signal: ctrl.signal, body: body === undefined ? undefined : JSON.stringify(body)
+      }).then(function (res) {
+        return res.text().then(function (text) {
+          if (!res.ok) throw Object.assign(new Error('сервер ответил ' + res.status), { http: true });
+          return text ? JSON.parse(text) : null;
+        });
+      }, function () {
+        throw new Error('сервер не отвечает');
+      }).then(function (v) { clearTimeout(timer); return v; }, function (e) { clearTimeout(timer); throw e; });
+    }
+    /* как и в Supabase: оборвавшийся запрос повторяем один раз, ответ сервера с ошибкой — нет */
+    function req(path, method, body) {
+      return attempt(path, method, body).catch(function (e) { if (e.http) throw e; return attempt(path, method, body); });
+    }
+
+    function need() { if (!key) throw new Error('нужен ПИН'); }
+    var now = function () { return new Date().toISOString(); };
+    async function listTeams() {
+      var map = (await req('teams.json')) || {}, rows = [];
+      // ключи вида t1, t2: чистые номера Firebase превращает в массив и подставляет лишний пустой элемент
+      for (var id in map) if (id.charAt(0) === 't') rows.push(await openRow(+id.slice(1), map[id]));
+      rows.sort(function (a, b) { return a.id - b.id; });
+      return rows;
+    }
+    async function listPlayers() {
+      var map = (await req('players.json')) || {}, rows = [];
+      for (var id in map) rows.push(await openRow(id, map[id]));
+      rows.sort(function (a, b) { return String(b.last_seen || '').localeCompare(String(a.last_seen || '')); });
+      return rows;
+    }
+    async function teamMap(n, names) {
+      var map = {};
+      for (var i = 1; i <= n; i++) map['t' + i] = await seal({ name: names[i - 1], answer: null });
+      return map;
+    }
+
+    var api = {
+      /* ПИН верен, если контрольная шифровка из настроек расшифровывается им в «ok» */
+      unlock: async function (typed) {
+        var p = String(typed).trim(), k = await derive(p), test;
+        try { test = await openWith(k, { v: String(cfg.check || '') }); } catch (e) { return false; }
+        if (test !== 'ok') return false;
+        key = k; pin = p; return true;
+      },
+      locked: function () { return !key; },
+      getPin: function () { return pin; },
+      makeCheck: function (p) { return derive(String(p).trim()).then(function (k) { return sealWith(k, 'ok'); }); },
+      getGame: async function () { var cell = await req('game.json'); return cell ? openWith(key, cell) : null; },
+      setGame: function (state) { return sealWith(key, state).then(function (cell) { return req('game.json', 'PUT', cell); }); },
+      listTeams: listTeams,
+      listPlayers: listPlayers,
+      setTeam: function (id, fields) { return seal(fields).then(function (body) { return req('teams/t' + id + '.json', 'PATCH', body); }); },
+      setPlayer: function (id, fields) { return seal(fields).then(function (body) { return req('players/' + encodeURIComponent(id) + '.json', 'PATCH', body); }); },
+      clearAnswers: function () {
+        return req('teams.json').then(async function (map) {
+          var body = {};
+          for (var id in map || {}) if (id.charAt(0) === 't') body[id] = { answer: await sealWith(key, null) };
+          return body && Object.keys(body).length ? req('teams.json', 'PATCH', body) : null;
+        });
+      },
+      join: function (name, teamId) {
+        return seal({ name: name, team_id: teamId, last_seen: now() }).then(function (body) {
+          return req('players.json', 'POST', body).then(function (res) { return { id: res.name, name: name, team_id: teamId }; });
+        });
+      },
+      touch: function (id) { return sealWith(key, now()).then(function (cell) { return req('players/' + encodeURIComponent(id) + '/last_seen.json', 'PUT', cell); }); },
+      ensureTeams: function (n, names) {
+        return req('teams.json').then(async function (map) {
+          map = map || {};
+          var ops = [];
+          for (var id in map) if (id.charAt(0) === 't' && +id.slice(1) > n) ops.push(req('teams/' + id + '.json', 'DELETE'));
+          for (var i = 1; i <= n; i++) if (!map['t' + i]) ops.push((function (k) {   // k зафиксирован: i успеет уйти дальше до ответа
+            return seal({ name: names[k - 1], answer: null }).then(function (row) { return req('teams/t' + k + '.json', 'PUT', row); });
+          })(i));
+          return Promise.all(ops);
+        });
+      },
+      reset: function (n, names) {
+        return req('players.json', 'DELETE').then(function () { return req('teams.json', 'DELETE'); })
+          .then(function () { return teamMap(n, names); }).then(function (map) { return req('teams.json', 'PUT', map); });
+      }
+    };
+    Object.keys(api).forEach(function (m) {
+      if (m !== 'unlock' && m !== 'locked' && m !== 'getPin' && m !== 'makeCheck') api[m] = (function (fn) { return async function () { need(); return fn.apply(null, arguments); }; })(api[m]);
+    });
+    return api;
+  }
+
   function local() {
     var K = { game: 'g100.game', teams: 'g100.teams', players: 'g100.players' };
     var done = function (v) { return Promise.resolve(v); };
@@ -88,6 +210,9 @@ window.L100Sync = (function () {
     }
 
     return {
+      unlock: function (p) { return Promise.resolve(String(p).trim() === String(cfg.playerPin || '').trim()); },
+      locked: function () { return false; },
+      getPin: function () { return String(cfg.playerPin || ''); },
       getGame: function () { return done(rd('game', null)); },
       setGame: function (state) { wr('game', state); return done(); },
       listTeams: function () { return done(rd('teams', []).slice()); },
@@ -110,5 +235,5 @@ window.L100Sync = (function () {
     };
   }
 
-  return { create: function (cfg) { return cfg.mode === 'supabase' ? rest(cfg) : local(); } };
+  return { create: function (cfg) { return cfg.mode === 'supabase' ? rest(cfg) : cfg.mode === 'firebase' ? fire(cfg) : local(); } };
 })();

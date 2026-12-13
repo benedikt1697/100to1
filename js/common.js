@@ -53,6 +53,7 @@ window.L100 = (function () {
     var err = L.validateQuestions(questions);
     if (err) throw new Error(err);
     if (cfg.mode === 'supabase' && (!cfg.supabaseUrl || !cfg.supabaseKey)) throw new Error('В app-config.json не заполнены supabaseUrl и supabaseKey');
+    if (cfg.mode === 'firebase' && (!cfg.firebaseUrl || !cfg.check)) throw new Error('В app-config.json не заполнены firebaseUrl и check');
     cfg.teamCount = Math.max(1, Math.min(12, Math.round(+cfg.teamCount) || 5));
     cfg.music = Array.isArray(cfg.music) ? cfg.music : [];
     return { cfg: cfg, questions: questions };

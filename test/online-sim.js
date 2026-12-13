@@ -1,6 +1,6 @@
 /* Прогон онлайн-режима с 20 виртуальными игроками против настоящей базы:
-   node test\online-sim.js <Project URL> <publishable key>
-   Адрес и ключ берутся из аргументов, а не из app-config.json: конфиг остаётся в локальном режиме до выкладки.
+   node test\online-sim.js <Project URL> <publishable key>          — Supabase
+   node test\online-sim.js firebase <ПИН>                            — Firebase (адрес берётся из app-config.json)
    База остаётся в чистом лобби. */
 'use strict';
 globalThis.window = globalThis;
@@ -8,12 +8,12 @@ const L = require('../js/logic.js');
 require('../js/sync.js');
 const questions = require('../questions.json');
 
-const url = process.argv[2], key = process.argv[3];
-if (!url || !key) { console.error('Usage: node test\\online-sim.js <Project URL> <publishable key>'); process.exit(2); }
+const url = process.argv[2], secret = process.argv[3], isFire = url === 'firebase';
+if (!url || !secret || (isFire ? false : url.indexOf('http') !== 0)) { console.error('Usage: node test\\online-sim.js <Project URL> <publishable key> | firebase <ПИН>'); process.exit(2); }
 
 const TEAMS = 5;
 const NAMES = ['Ольга', 'Дмитрий', 'Анна', 'Игорь', 'Мария', 'Сергей', 'Елена', 'Павел', 'Ксения', 'Виктор', 'Дарья', 'Никита', 'Алексей', 'Юлия', 'Роман', 'Полина', 'Ирина', 'Максим', 'Светлана', 'Борис'];
-const S = window.L100Sync.create({ mode: 'supabase', supabaseUrl: url, supabaseKey: key });
+const S = isFire ? window.L100Sync.create(require('../app-config.json')) : window.L100Sync.create({ mode: 'supabase', supabaseUrl: url, supabaseKey: secret });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stable = (s) => JSON.stringify(L.normalize(s));
 
@@ -33,6 +33,8 @@ function check(ok, msg) { checks++; if (!ok) { fails++; console.log('ПРОВА�
 (async () => {
   const names = Array.from({ length: TEAMS }, (_, i) => 'Команда ' + (i + 1));
   const started = Date.now();
+
+  if (isFire && !(await S.unlock(secret))) { console.error('ПИН не подходит к контрольной шифровке в app-config.json'); process.exit(2); }
 
   // 1. чистое лобби
   await S.reset(TEAMS, names);
