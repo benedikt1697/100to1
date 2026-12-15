@@ -15,33 +15,56 @@
   D.init();
   try { undoStack = JSON.parse(sessionStorage.getItem('g100.undo') || '[]'); } catch (e) { undoStack = []; }
 
-  // режим firebase: ПИНа в настройках нет, введённый ПИН проверяется по контрольной шифровке в базе-транспорте
-  var enc = cfg.mode === 'firebase', hostPin = String(cfg.hostPin || '').trim(), savedHost = '';
+  // в режиме server ПИН ведущего знает только сервер; в firebase у игры один ПИН (он же ключ шифра);
+  // в local (проверка на одном компьютере) оба ПИНа лежат в настройках
+  var srv = cfg.mode === 'server', remote = srv || cfg.mode === 'firebase', hostPin = String(cfg.hostPin || '').trim(), savedHost = '';
+  var contentVersion = -1, dlgMode = '', upload = null;
   try { savedHost = localStorage.getItem('g100.host') || ''; } catch (e) { /* хранилище недоступно */ }
   $('title').textContent = cfg.title + ' — панель ведущего';
   document.title = cfg.title + ' — панель ведущего';
+  async function checkHost(typed) {
+    try { return remote ? await sync.unlockHost(typed) : typed === hostPin && !!hostPin; } catch (err) {
+      $('gate-err').textContent = srv ? 'Сервер не отвечает. Проверьте, запущена ли программа, и попробуйте ещё раз.'
+                                      : 'Нет связи с базой. Проверьте интернет и попробуйте ещё раз.';
+      return false;
+    }
+  }
   function enter() {
     gate.querySelector('form').onsubmit = async function (e) {
       e.preventDefault();
-      var typed = $('gate-pin').value.trim(), ok = false;
-      if (enc) { try { ok = await sync.unlock(typed); } catch (err) { ok = false; } } else ok = typed === hostPin;
-      if (!ok) { $('gate-err').textContent = 'Неверный ПИН'; return; }
-      try { localStorage.setItem('g100.host', typed); } catch (err) { /* хранилище недоступно */ }
-      start();
+      if (gate.dataset.busy) return;
+      gate.dataset.busy = '1';
+      var typed = $('gate-pin').value.trim();
+      $('gate-err').textContent = '';
+      var ok = await checkHost(typed);
+      if (ok) {
+        try { localStorage.setItem('g100.host', typed); } catch (err) { /* хранилище недоступно */ }
+        start();
+      } else if (!$('gate-err').textContent) $('gate-err').textContent = srv ? 'Неверный ПИН ведущего' : 'Неверный ПИН';
+      gate.dataset.busy = '';
     };
     gate.hidden = false;
   }
   // ПИН, введённый в прошлый раз, проверяем снова: его могли сменить
-  if (enc && savedHost) sync.unlock(savedHost).then(function (ok) { ok ? start() : enter(); }, enter);
-  else if (!enc && savedHost === hostPin && hostPin) start(); else enter();
+  if (remote && savedHost) sync.unlockHost(savedHost).then(function (ok) { ok ? start() : enter(); }, enter);
+  else if (!remote && savedHost === hostPin && hostPin) start(); else enter();
 
   async function start() {
     gate.hidden = true; app.hidden = false;
-    try { await pull(); } catch (e) { /* ошибку связи покажет опрос ниже */ }
+    try { await loadContent(true); await pull(); } catch (e) { /* ошибку связи покажет опрос ниже */ }
     key = ''; drawStage(); drawTeams(); drawUndo();
     C.loop(refresh, 1000);
     setInterval(tick, 250);
     C.onWake(refresh);
+  }
+
+  /* Вопросы и настройки панель получает с сервера; номер версии в каждом ответе показывает, не заменил ли их
+     ведущий с другой вкладки панели */
+  async function loadContent(force) {
+    if (cfg.mode !== 'server' || (!force && sync.contentVersion() === contentVersion)) return;
+    var c = await sync.getContent();
+    questions = C.applyQuestions(cfg, c.questions, c.settings);
+    contentVersion = c.version; key = '';
   }
 
   /* Состояние перечитывается с сервера перед каждым действием: панель, перезагруженная посреди игры,
@@ -50,6 +73,7 @@
 
   async function refresh() {
     var both = await Promise.all([sync.listTeams(), sync.listPlayers()]);
+    await loadContent();
     teams = both[0]; players = both[1];
     // база ещё пустая или в конфиге поменяли число команд
     if (teams.length !== cfg.teamCount) await sync.ensureTeams(cfg.teamCount, C.teamNames(cfg, []));
@@ -94,10 +118,11 @@
       return '<div class="card"><h2>🏆 Игра завершена — итоги у игроков на экранах</h2><div class="actions"><button class="btn danger" data-act="reset">Сбросить и начать заново</button></div></div>';
     }
     var q = questions[state.round], answering = state.phase === 'answering';
+    if (!q) return '<div class="card"><h2>Получаю вопросы…</h2></div>';
     var html = '<div class="card"><div class="phead"><span class="round">' + (answering ? 'Обсуждение · ' : 'Разбор · ') + 'вопрос ' + (state.round + 1) + ' из ' + questions.length +
       '<span class="tag">' + (q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод') + '</span></span>' +
       (answering ? (L.isTimeUp(state, Date.now()) ? '<span class="timeup">⏰ Время вышло</span>' : C.timerHTML()) : '') + '</div>' +
-      '<h2 class="q">' + esc(q.question) + '</h2>';
+      '<h2 class="q">' + esc(q.question) + '</h2>' + C.imageHTML(q.image, 'qimg');
     if (answering) {
       if (q.type === 'choice') html += '<ol class="options small">' + q.answers.map(function (a) { return '<li>' + esc(a.text) + '</li>'; }).join('') + '</ol>';
       html += '<div class="actions"><button class="btn primary" data-act="show">Показать ответы команд</button><button class="btn" data-act="skip">Пропустить вопрос</button></div>' +
@@ -105,7 +130,7 @@
     } else {
       html += q.answers.map(function (a, k) {
         var open = state.revealed.indexOf(k) >= 0;
-        return '<div class="pline' + (open ? ' open' : '') + '" data-reveal="' + k + '"><span class="num">' + (k + 1) + '</span><span class="txt">' + esc(a.text) + '</span>' +
+        return '<div class="pline' + (open ? ' open' : '') + '" data-reveal="' + k + '"><span class="num">' + (k + 1) + '</span><span class="txt">' + esc(a.text) + '</span>' + (open ? C.imageHTML(a.image, 'lim') : '') +
           '<span class="pct">' + a.pct + '%</span>' + (open ? '<span class="ok">открыто</span>' : '<button class="mini">Открыть</button>') + '</div>';
       }).join('');
       var last = L.nextIndex(state, questions.length) < 0;
@@ -246,6 +271,8 @@
   }
 
   app.addEventListener('click', function (e) {
+    var up = e.target.closest('[data-upload]');
+    if (up) { openUpload(); return; }
     var t = e.target.closest('[data-act]');
     if (t) { doAct(t.dataset.act); return; }
     var line = e.target.closest('[data-reveal]');
@@ -259,7 +286,7 @@
   });
 
   $('copy').onclick = function () {
-    // страница игры лежит рядом с панелью: сайт может жить не в корне адреса (например, имя.github.io/100to1/)
+    // страница игры лежит в одной папке с панелью: берём адрес текущей страницы без имени файла
     var text = '🎮 Игра «' + cfg.title + '»: ' + location.href.replace(/panel\.html.*$/, '') + ' — ПИН: ' + sync.getPin();
     var done = function () {
       $('copy').textContent = '✅ Скопировано';
@@ -292,6 +319,7 @@
   function openSeat(pid) {
     var p = players.filter(function (x) { return x.id === pid; })[0];
     if (!p) return;
+    dlgMode = 'seat';
     dlgBody.innerHTML = '<h3>Куда посадить «' + esc(p.name) + '»?</h3><div class="pick">' +
       C.teamNames(cfg, teams).map(function (nm, i) {
         return '<button class="pick-team' + (p.team_id === i + 1 ? ' on' : '') + '" data-seat="' + pid + ':' + (i + 1) + '">' + C.icon(cfg, i) + ' ' + esc(nm) + '</button>';
@@ -318,7 +346,8 @@
   function openEdit(i) {
     var q = questions[state.round], row = teams.filter(function (t) { return t.id === i + 1; })[0];
     var cur = state.phase === 'results' ? state.answers[i] : (row ? row.answer : null);
-    editTeam = i;
+    editTeam = i; dlgMode = 'edit';
+    $('dlg-save').textContent = 'Сохранить';
     dlgBody.innerHTML = '<h3>Ответ за команду «' + esc(C.teamNames(cfg, teams)[i]) + '»</h3>' + (q.type === 'choice'
       ? '<select id="dlg-val"><option value="">— нет ответа —</option>' + q.answers.map(function (a, k) {
         return '<option value="' + k + '"' + (cur != null && +cur === k ? ' selected' : '') + '>' + (k + 1) + '. ' + esc(a.text) + '</option>';
@@ -329,6 +358,7 @@
     $('dlg-val').focus();
   }
   $('dlg-save').onclick = async function () {
+    if (dlgMode === 'upload') return saveUpload();
     var q = questions[state.round], v = $('dlg-val').value;
     var a = q.type === 'choice' ? (v === '' ? null : +v) : v.trim();
     try {
@@ -347,9 +377,117 @@
   };
   $('dlg-cancel').onclick = function () { dlg.hidden = true; };
 
+  /* ---------- вопросы из файла ----------
+     Ведущий выбирает файл .json и, если в вопросах есть картинки, файлы png/jpg к нему. Панель проверяет файл
+     и показывает итог; после подтверждения картинки и файл уходят на сервер, тот проверяет ещё раз и сохраняет.
+     Заменить вопросы можно только в лобби — счёт уже сыгранных раундов ссылается на их номера */
+  function openUpload() {
+    dlgMode = 'upload'; upload = null;
+    $('dlg-save').textContent = 'Заменить вопросы'; $('dlg-save').hidden = true;
+    dlgBody.innerHTML = '<h3>Вопросы из файла</h3>' +
+      '<label>Файл вопросов (.json) и картинки к нему<input id="dlg-file" type="file" multiple accept=".json,.png,.jpg,.jpeg"></label>' +
+      '<div id="dlg-check" class="check"></div>' +
+      '<p class="muted small">Картинки — файлы png или jpg, названные так, как указано в файле вопросов в поле "image" ' +
+      '(латиница, цифры, дефис, подчёркивание). Перед отправлением они ужимаются до 1000 пикселей по длинной стороне.</p>' +
+      '<p class="muted small"><a href="#" id="dlg-sample">Скачать текущие вопросы — образец файла</a></p>';
+    dlg.hidden = false;
+    $('dlg-file').onchange = checkUpload;
+    $('dlg-sample').onclick = downloadSample;
+  }
+  function downloadSample(e) {
+    e.preventDefault();
+    var text = JSON.stringify({ settings: { teamCount: cfg.teamCount, defaultSeconds: +cfg.defaultSeconds || 30 }, questions: questions }, null, 2);
+    var url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'application/json' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = 'questions.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+  function readAs(file, how) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(r.result); };
+      r.onerror = function () { rej(new Error('не читается файл ' + file.name)); };
+      r['readAs' + how](file);
+    });
+  }
+  async function checkUpload() {
+    var box = $('dlg-check'), files = Array.prototype.slice.call(($('dlg-file') || {}).files || []);
+    upload = null; $('dlg-save').hidden = true;
+    box.innerHTML = '';
+    if (!files.length) return;
+    var err = function (m) { box.innerHTML = '<p class="err">' + esc(m) + '</p>'; };
+    var jq = files.filter(function (f) { return /\.json$/i.test(f.name); }), ims = files.filter(function (f) { return /\.(png|jpe?g)$/i.test(f.name); });
+    if (jq.length + ims.length !== files.length) return err('Подходят только файл .json и картинки .png, .jpg');
+    if (jq.length !== 1) return err(jq.length ? 'Нужен один файл .json с вопросами' : 'Среди выбранных файлов нет .json с вопросами');
+    if (ims.some(function (f) { return !/^[A-Za-z0-9_-]{1,40}\.(png|jpg|jpeg)$/i.test(f.name); })) {
+      return err('Имена картинок — только латиница, цифры, дефис и подчёркивание, например meme1.png. Переименуйте файлы так же, как они названы в файле вопросов.');
+    }
+    var doc, parsed;
+    try { doc = JSON.parse((await readAs(jq[0], 'Text')).replace(/^\uFEFF/, '')); } catch (e) { return err('Файл не читается как JSON: ' + e.message + '. Проверьте запятые и кавычки'); }
+    try { parsed = L.parseContent(doc); } catch (e) { return err(e.message); }
+    // каждая картинка из вопросов должна быть либо выбрана сейчас, либо уже лежать на сервере
+    var need = {}; parsed.questions.forEach(function (q) { C.imagesOf(q).forEach(function (n) { need[n] = 1; }); });
+    var have = {}; ims.forEach(function (f) { have[f.name] = 1; });
+    var missing = Object.keys(need).filter(function (n) { return !have[n]; });
+    if (missing.length) {
+      var known;
+      try { known = await sync.listImages(); } catch (e) { return err('Не получилось проверить картинки на сервере: ' + (e.message || e)); }
+      missing = missing.filter(function (n) { return known.indexOf(n) < 0; });
+      if (missing.length) return err('К файлу не хватает картинок: ' + missing.join(', ') + '. Добавьте их к выбранному.');
+    }
+    upload = { doc: doc, images: ims };
+    var choice = parsed.questions.filter(function (q) { return q.type === 'choice'; }).length;
+    box.innerHTML = '<p><b>Файл прочитан:</b> вопросов — ' + parsed.questions.length + ' (выбор из вариантов — ' + choice +
+      ', свободный ввод — ' + (parsed.questions.length - choice) + '), картинок — ' + Object.keys(need).length + '.</p>' +
+      (Object.keys(parsed.settings).length ? '<p class="muted">Настройки из файла: команд — ' + (parsed.settings.teamCount || cfg.teamCount) +
+        ', время на вопрос — ' + (parsed.settings.defaultSeconds || cfg.defaultSeconds) + ' с.</p>' : '') +
+      '<p class="muted">Сейчас в игре ' + questions.length + ' ' + plural(questions.length, 'вопрос', 'вопроса', 'вопросов') +
+      '. После замены игроки получат новые вопросы сами.</p>';
+    $('dlg-save').hidden = false;
+  }
+  /* Формат картинки сохраняем (png остаётся png, jpg — jpg): на имя файла ссылается файл вопросов */
+  function shrinkImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        try {
+          var k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL(/\.jpe?g$/i.test(file.name) ? 'image/jpeg' : 'image/png', 0.86).split(',')[1]);
+        } catch (e) { reject(new Error('не удалось обработать картинку ' + file.name)); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('это не картинка: ' + file.name)); };
+      img.src = url;
+    }).then(function (data) {
+      if (data.length > 5 * 1024 * 1024) throw new Error('картинка ' + file.name + ' после обработки тяжелее 4 МБ — возьмите файл поменьше');
+      return data;
+    });
+  }
+  async function saveUpload() {
+    var box = $('dlg-check'), btn = $('dlg-save');
+    if (!upload) return;
+    btn.disabled = true;
+    try {
+      for (var i = 0; i < upload.images.length; i++) {
+        box.innerHTML = '<p class="muted">Загружаю картинки: ' + (i + 1) + ' из ' + upload.images.length + '…</p>';
+        await sync.uploadImage(upload.images[i].name, await shrinkImage(upload.images[i]));
+      }
+      box.innerHTML = '<p class="muted">Сохраняю вопросы…</p>';
+      await sync.uploadContent(upload.doc);   // вопросы в игре меняются только в этот момент
+      dlg.hidden = true;
+      await loadContent(true);
+      key = ''; await refresh();
+    } catch (e) {
+      box.innerHTML = '<p class="err">Не получилось: ' + esc(e.message || e) + '. Вопросы в игре не изменились.</p>';
+    } finally { btn.disabled = false; }
+  }
+
   function tick() {
     var now = Date.now();
-    if (state.phase === 'answering') C.drawTimer(state, L.secondsFor(questions[state.round], cfg));
+    if (state.phase === 'answering' && questions[state.round]) C.drawTimer(state, L.secondsFor(questions[state.round], cfg));
     if (L.isTimeUp(state, now) !== wasUp) { wasUp = !wasUp; key = ''; drawStage(); }
   }
 })();

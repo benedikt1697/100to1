@@ -47,17 +47,35 @@ window.L100 = (function () {
     try { return await res.json(); } catch (e) { throw new Error('в файле ' + url + ' ошибка синтаксиса — проверьте запятые и кавычки'); }
   }
 
-  async function loadConfig() {
-    var both = await Promise.all([fetchJSON('app-config.json'), fetchJSON('questions.json')]);
-    var cfg = both[0], questions = both[1];
-    var err = L.validateQuestions(questions);
-    if (err) throw new Error(err);
-    if (cfg.mode === 'supabase' && (!cfg.supabaseUrl || !cfg.supabaseKey)) throw new Error('В app-config.json не заполнены supabaseUrl и supabaseKey');
-    if (cfg.mode === 'firebase' && (!cfg.firebaseUrl || !cfg.check)) throw new Error('В app-config.json не заполнены firebaseUrl и check');
+  function applyConfigDefaults(cfg) {
     cfg.teamCount = Math.max(1, Math.min(12, Math.round(+cfg.teamCount) || 5));
     cfg.music = Array.isArray(cfg.music) ? cfg.music : [];
-    return { cfg: cfg, questions: questions };
+    return cfg;
   }
+
+  /* Вопросы: в режиме server их выдаёт сервер (ведущий может заменить их через панель), иначе это файл questions.json.
+     Файл вопросов может заодно задать число команд и время на вопрос по умолчанию */
+  function applyQuestions(cfg, list, settings) {
+    var err = L.validateQuestions(list);
+    if (err) throw new Error(err);
+    ['teamCount', 'defaultSeconds'].forEach(function (k) { if (settings && settings[k] != null) cfg[k] = settings[k]; });
+    applyConfigDefaults(cfg);
+    return list;
+  }
+
+  async function loadConfig() {
+    var cfg = await fetchJSON('app-config.json');
+    applyConfigDefaults(cfg);
+    if (cfg.mode === 'server') return { cfg: cfg, questions: [] };   // вопросы придут с сервера после входа по ПИНу
+    return { cfg: cfg, questions: applyQuestions(cfg, await fetchJSON('questions.json'), null) };
+  }
+
+  /* Картинка к вопросу или к ответу — файл, загруженный ведущим вместе с вопросами */
+  function imageHTML(name, cls) { return name ? '<img class="' + cls + '" src="img/' + encodeURIComponent(name) + '" alt="">' : ''; }
+  function imagesOf(q) {
+    return [q.image].concat(q.answers.map(function (a) { return a.image; })).filter(Boolean);
+  }
+  function imageUrl(name) { return 'img/' + encodeURIComponent(name); }
 
   function defaultTeamName(i) { return 'Команда ' + (i + 1); }
 
@@ -114,12 +132,12 @@ window.L100 = (function () {
     }).join('') + '</div>';
   }
 
-  /* Строки с ответами: закрытые пустые, у открытых текст и процент; fresh — только что открытые */
+  /* Строки с ответами: закрытые пустые, у открытых текст, процент и картинка (если к ответу приложена); fresh — только что открытые */
   function linesHTML(state, q, fresh) {
     return '<div class="lines">' + q.answers.map(function (a, k) {
       var open = state.revealed.indexOf(k) >= 0;
       return '<div class="line' + (open ? ' open' : ' shut') + (open && fresh && fresh.indexOf(k) >= 0 ? ' pop' : '') + '" data-k="' + k + '"><span class="num">' + (k + 1) + '</span>' +
-        (open ? '<span class="txt">' + esc(a.text) + '</span><span class="pct">' + a.pct + '%</span>' : '') + '</div>';
+        (open ? '<span class="txt">' + esc(a.text) + '</span>' + imageHTML(a.image, 'lim') + '<span class="pct">' + a.pct + '%</span>' : '') + '</div>';
     }).join('') + '</div>';
   }
 
@@ -135,6 +153,7 @@ window.L100 = (function () {
     esc: esc, fmtClock: fmtClock, fatal: fatal, setErr: setErr, loop: loop, loadConfig: loadConfig,
     createSync: function (cfg) { return window.L100Sync.create(cfg); },
     teamNames: teamNames, defaultTeamName: defaultTeamName, isOnline: isOnline, onWake: onWake, icon: icon,
+    applyQuestions: applyQuestions, imageHTML: imageHTML, imagesOf: imagesOf, imageUrl: imageUrl,
     timerHTML: timerHTML, drawTimer: drawTimer, scoreHTML: scoreHTML, teamCards: teamCards, linesHTML: linesHTML, podiumHTML: podiumHTML
   };
 })();

@@ -75,4 +75,35 @@ assert.ok(L.validateQuestions([{ type: 'free', question: 'q', answers: [{ text: 
 assert.strictEqual(L.secondsFor({ seconds: 0 }, cfg), 60);
 assert.strictEqual(L.secondsFor({ seconds: 90 }, cfg), 90);
 
+// content file: same rules as in server.py (validate_content)
+var full = [
+  { type: 'choice', question: 'q1', seconds: 45, image: 'tree.png', answers: [{ text: 'A', pct: 40, image: 'meme-1.jpg' }, { text: 'B', pct: 35 }] },
+  { type: 'free', question: 'q2', placeholder: 'Напишите', answers: [{ text: 'X', pct: 50 }, { text: 'Y', pct: 30 }, { text: 'Z', pct: 20 }] }
+];
+assert.deepStrictEqual(L.parseContent(full), { settings: {}, questions: full });
+assert.deepStrictEqual(L.parseContent({ settings: { teamCount: 4, defaultSeconds: 20 }, questions: full }).settings, { teamCount: 4, defaultSeconds: 20 });
+assert.deepStrictEqual(L.parseContent({ settings: { junk: 1 }, questions: full }).settings, {});
+var badContent = [
+  null, {}, { settings: {} }, 'x', [[]],
+  [{ type: 'quiz', question: 'q', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
+  [{ type: 'choice', question: ' ', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 10 }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 101 }] }],
+  [{ type: 'choice', question: 'q', image: 'мем.png', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 10, image: 'a.png/../../x' }, { text: 'b', pct: 5 }] }],
+  [{ type: 'choice', question: 'q', seconds: 2, answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
+  { settings: { teamCount: 0 }, questions: full },
+  { settings: { defaultSeconds: 900 }, questions: full },
+  { settings: [], questions: full }
+];
+badContent.forEach(function (doc) { assert.throws(function () { L.parseContent(doc); }, Error); });
+// the message names the exact question and variant
+assert.throws(function () {
+  L.parseContent([full[0], { type: 'free', question: 'q', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 'x' }] }]);
+}, /Вопрос 2: вариант 2: процент/);
+
+// totals survive a missing question (content is still on its way from the server)
+assert.deepStrictEqual(L.totals({ history: [{ round: 0, answers: [1], credits: [1], revealed: [1] }], phase: 'lobby' }, [], 2), [0, 0]);
+assert.strictEqual(L.answerText(1, undefined), 'Нет ответа');
+
 console.log('OK: logic tests passed');

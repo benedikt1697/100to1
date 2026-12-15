@@ -8,6 +8,7 @@
   var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1;
   var wasUp = false, tickSec = -1, tickN = 0, teamsDirty = true, playersDirty = true;
   var freshLines = [], freshCards = [], freshMiss = false;
+  var contentVersion = -1;   // номер версии вопросов, которую страница уже получила
 
   try {
     var c = await C.loadConfig();
@@ -16,8 +17,14 @@
   sync = C.createSync(cfg);
   document.title = cfg.title;
   me = loadMe();
-  // в режиме firebase ПИН — ключ к базе: ПИН, восстановленный из памяти, проверяем до первого опроса
-  if (me && cfg.mode === 'firebase' && !(await sync.unlock(me.pin || '').catch(function () { return false; }))) me = null;
+  /* Вход сохраняется в браузере: после перезагрузки страницы сохранённый ПИН проверяем до первого опроса.
+     «Неверный ПИН» (его могли сменить) возвращает на форму входа, сбой связи — нет: её покажет плашка */
+  if (me && cfg.mode !== 'local') {
+    sync.setPlayerId(me.id);
+    var restored = await sync.unlock(me.pin || '').then(function () { return true; }, function (e) { return e.status !== 401; });
+    if (!restored) me = null;
+    if (me) await loadContent().catch(function () {});
+  }
   A.setPlaylist(cfg.music, cfg.finalMusic);
   D.init();
   try { A.setVolume((localStorage.getItem('g100.vol') || 60) / 100); } catch (e) { A.setVolume(.6); }
@@ -40,15 +47,42 @@
   function myTeam() { for (var i = 0; i < teams.length; i++) if (teams[i].id === me.team) return teams[i]; return null; }
   function bump() { teamsDirty = true; playersDirty = true; }
 
-  /* Одновременные обновления (опрос и «проснувшаяся» вкладка) не должны входить в игру дважды: пока одно идёт, другое пропускается */
+  /* Вопросы и настройки игра получает с сервера; если ведущий заменил вопросы — подхватывает новые */
+  async function loadContent(force) {
+    if (cfg.mode !== 'server' || (!force && sync.contentVersion() === contentVersion)) return;
+    var c = await sync.getContent();
+    questions = C.applyQuestions(cfg, c.questions, c.settings);
+    contentVersion = c.version; key = '';
+    if (state.phase === 'answering' || state.phase === 'results') preload(questions[state.round]);
+  }
+
+  /* Картинки вопроса грузим в начале раунда: к показу они уже в кэше экрана */
+  function preload(q) { if (q) C.imagesOf(q).forEach(function (n) { var i = new Image(); i.src = C.imageUrl(n); }); }
+
+  /* Картинка открытой строки (мем) на несколько секунд крупно по центру, дальше остаётся миниатюрой в строке.
+     Несколько открытых сразу показываются по очереди */
+  var memeQueue = [], memeTimer = null;
+  function memeHide() { clearTimeout(memeTimer); memeQueue = []; document.getElementById('meme').classList.remove('on'); }
+  function memeNext() {
+    var box = document.getElementById('meme');
+    if (!memeQueue.length) return box.classList.remove('on');
+    box.innerHTML = '<img src="' + memeQueue.shift() + '" alt="">';
+    box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');   // перезапуск анимации
+    memeTimer = setTimeout(memeNext, 5000);
+  }
+  function memePump() { var box = document.getElementById('meme'); if (!box.classList.contains('on')) memeNext(); }
+
+  /* Одновременные обновления (опрос и «проснувшаяся» вкладка) не должны входить в игру дважды: пока одно идёт, другое пропускается.
+     Без ПИНА читать сервер нечего — ждём входа */
   var refreshing = false;
   async function refresh() {
-    if (refreshing || sync.locked()) return;   // без ПИНА читать базу нечем — это не «нет связи»
+    if (refreshing || sync.locked()) return;
     refreshing = true;
     try {
       var inLobby = state.phase === 'lobby' || !me || !me.team;
       var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, inLobby && playersDirty ? sync.listPlayers() : null]);
       state = L.normalize(r[0]);
+      await loadContent();
       if (r[1]) { teams = r[1]; teamsDirty = false; }
       if (me && me.team > cfg.teamCount) { me.team = 0; saveMe(); }
       if (me && (state.phase === 'lobby' || !me.team)) {
@@ -82,15 +116,19 @@
   function effects() {
     var my = me && me.team ? me.team - 1 : -1;
     if (prev && prev.phase !== state.phase) {
-      if (state.phase === 'answering') A.sfx.start();
+      memeHide();
+      if (state.phase === 'answering') { A.sfx.start(); preload(questions[state.round]); }
       else if (state.phase === 'results') A.sfx.show();
       else if (state.phase === 'final') { A.sfx.fanfare(); D.celebrate(); }
       if (state.phase !== 'final') D.calm();
     }
     if (prev && state.phase === 'results') {
+      var q = questions[state.round];
       freshLines.forEach(function (k) {
         if (my >= 0 && state.credits[my] === k) { A.sfx.win(); D.firework(); } else A.sfx.ding();
+        if (q && q.answers[k] && q.answers[k].image) memeQueue.push(C.imageUrl(q.answers[k].image));
       });
+      memePump();
       if (freshMiss) A.sfx.gong();
     }
     // музыка: в обсуждении — тихо, на итогах — праздничная
@@ -100,6 +138,8 @@
 
   /* Перерисовка только когда данные изменились — иначе опрос стирал бы то, что игрок печатает */
   function draw(force) {
+    // вопросы ещё не получены с сервера — раунд рисовать нечем, перерисуем, когда придут
+    if (me && me.team && (state.phase === 'answering' || state.phase === 'results') && !questions[state.round]) return;
     var names = C.teamNames(cfg, teams), now = Date.now(), up = L.isTimeUp(state, now);
     var inLobby = state.phase === 'lobby' || !me || !me.team;
     var k = me
@@ -139,7 +179,7 @@
   function viewWaiting() {
     return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title">' + esc(cfg.title) + '</h1>' +
       '<div class="card joincard"><div class="mebar"><span class="meteam">' + esc(me.name) + ', вы в списке игры</span></div>' +
-      '<p class="waiting">Ведущий распределит вас по командам — ждите</p><p class="muted small"><a href="#" id="quit">Это не я — выйти</a></p></div></div>' + D.forest();
+      '<p class="waiting">Ждём остальных участников — скоро начнём</p><p class="muted small"><a href="#" id="quit">Это не я — выйти</a></p></div></div>' + D.forest();
   }
 
   function viewLobby(names) {
@@ -159,26 +199,29 @@
   function viewAnswering(names) {
     var q = questions[state.round], cur = myTeam() ? myTeam().answer : null, locked = L.isTimeUp(state, Date.now());
     var html = '<div class="wrap">' + topHTML(q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод', names, true) + '<h1 class="q">' + esc(q.question) + '</h1>';
+    var side = '';
     if (q.type === 'choice') {
-      html += '<div class="choices">' + q.answers.map(function (a, i) {
+      side += '<div class="choices">' + q.answers.map(function (a, i) {
         var on = cur != null && +cur === i;
         return '<button class="choice' + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span>' + esc(a.text) + '</span>' + (on ? '<span class="tick">✓</span>' : '') + '</button>';
       }).join('') + '</div>';
-      html += locked ? (cur == null ? '<p class="hint">Ваша команда не успела ответить</p>' : '')
+      side += locked ? (cur == null ? '<p class="hint">Ваша команда не успела ответить</p>' : '')
         : (cur != null ? '<p class="hint ok">✓ Ответ принят — можно изменить до конца времени</p>' : '<p class="hint">Выберите один вариант на команду</p>');
     } else if (cur && editingRound !== state.round) {
-      html += '<p class="accepted">✅ Ответ принят: <b>«' + esc(cur) + '»</b></p>' + (locked ? '' : '<button class="btn" id="edit">Изменить ответ</button>');
+      side += '<p class="accepted">✅ Ответ принят: <b>«' + esc(cur) + '»</b></p>' + (locked ? '' : '<button class="btn" id="edit">Изменить ответ</button>');
     } else {
-      html += '<form id="free" class="rowform"><input name="text" maxlength="60" autocomplete="off" placeholder="' + esc(q.placeholder || 'Напишите ответ команды') + '"' + (locked ? ' disabled' : '') + '>' +
+      side += '<form id="free" class="rowform"><input name="text" maxlength="60" autocomplete="off" placeholder="' + esc(q.placeholder || 'Напишите ответ команды') + '"' + (locked ? ' disabled' : '') + '>' +
         '<button class="btn primary" type="submit"' + (locked ? ' disabled' : '') + '>Ответить</button></form>';
     }
-    if (q.type === 'free') html += '<p class="hint">Ответ видит только ваша команда — чужие откроются после конца обсуждения</p>';
+    if (q.type === 'free') side += '<p class="hint">Ответ видит только ваша команда — чужие откроются после конца обсуждения</p>';
+    // с картинкой к вопросу варианты стоят справа от неё: по высоте экран ничего не тесняет
+    html += q.image ? '<div class="qsplit">' + C.imageHTML(q.image, 'qimg') + '<div class="qside">' + side + '</div></div>' : side;
     return html + '</div>' + C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
   }
 
   function viewResults(names) {
     var q = questions[state.round];
-    return '<div class="wrap">' + topHTML('голоса команд', names, false) + '<h1 class="q small">' + esc(q.question) + '</h1>' +
+    return '<div class="wrap">' + topHTML('голоса команд', names, false) + '<h1 class="q small">' + esc(q.question) + '</h1>' + C.imageHTML(q.image, 'qimg small') +
       C.teamCards(state, q, names, cfg, me.team - 1, freshCards) + C.linesHTML(state, q, freshLines) + '</div>' +
       C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
   }
@@ -211,10 +254,11 @@
         if (!ok) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
         try {
           var row = await sync.join(name, 0);   // команду назначит ведущий
-          me = { id: row.id, name: name, team: row.team_id || 0 };   // ПИН запоминаем только там, где он — ключ
-          if (cfg.mode === 'firebase') me.pin = typed;
+          me = { id: row.id, name: name, team: row.team_id || 0 };
+          if (cfg.mode !== 'local') { me.pin = typed; sync.setPlayerId(me.id); }   // по ПИНу вход возобновится после перезагрузки
           saveMe();
           joinErr = ''; joinDraft = { name: '', pin: '' };
+          await loadContent(true);
           bump(); await refresh();
         } catch (err) { fail(err); }
       };
@@ -224,6 +268,7 @@
       e.preventDefault();
       me = null;
       try { sessionStorage.removeItem('g100.me'); localStorage.removeItem('g100.me'); } catch (err) { /* хранилище недоступно */ }
+      sync.setPlayerId(''); memeHide();
       key = ''; draw();
     };
     var ren = document.getElementById('rename');
@@ -258,7 +303,7 @@
 
   function tick() {
     var now = Date.now();
-    if (state.phase !== 'answering') { wasUp = false; return; }
+    if (state.phase !== 'answering' || !questions[state.round]) { wasUp = false; return; }
     var left = C.drawTimer(state, L.secondsFor(questions[state.round], cfg)), up = left <= 0;
     if (!up && left <= 5000 && Math.ceil(left / 1000) !== tickSec) { tickSec = Math.ceil(left / 1000); A.sfx.tick(); }
     if (up !== wasUp) { wasUp = up; if (up) A.sfx.timeup(); key = ''; draw(); }
