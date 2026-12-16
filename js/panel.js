@@ -114,30 +114,49 @@
         '<p class="muted">Пересадить позже — кликом по имени в таблице.</p>' + upnextHTML() +
         '<div class="actions"><button class="btn primary" data-act="start">▶ Начать игру</button></div></div>';
     }
+    if (state.phase === 'rules') {
+      return '<div class="card"><h2>У игроков — экран «Правила»</h2>' +
+        '<p class="muted">Проговорите правила устно; на экране у игроков они же, плюс напоминание придумать название команды. Переименовать можно прямо с этого экрана.</p>' +
+        '<div class="actions"><button class="btn primary" data-act="to-teams">Составы команд →</button></div></div>';
+    }
+    if (state.phase === 'teams') {
+      var un2 = unassigned();
+      return '<div class="card"><h2>У игроков — составы команд</h2>' +
+        (un2.length ? '<p class="note">⚠ Не распределены: ' + un2.map(function (p) { return esc(p.name); }).join(', ') + ' — пересадите, кликом по имени в таблице.</p>' : '<p class="ok">Все распределены по командам</p>') +
+        '<div class="actions"><button class="btn primary" data-act="to-play">▶ К первому вопросу</button></div></div>';
+    }
     if (state.phase === 'final') {
       return '<div class="card"><h2>🏆 Игра завершена — итоги у игроков на экранах</h2><div class="actions"><button class="btn danger" data-act="reset">Сбросить и начать заново</button></div></div>';
     }
     var q = questions[state.round], answering = state.phase === 'answering';
     if (!q) return '<div class="card"><h2>Получаю вопросы…</h2></div>';
     var html = '<div class="card"><div class="phead"><span class="round">' + (answering ? 'Обсуждение · ' : 'Разбор · ') + 'вопрос ' + (state.round + 1) + ' из ' + questions.length +
-      '<span class="tag">' + (q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод') + '</span></span>' +
+      '<span class="tag">' + (q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод') + '</span>' + (q.rare ? '<span class="tag">🔄 наоборот: очки за самое редкое</span>' : '') + '</span>' +
       (answering ? (L.isTimeUp(state, Date.now()) ? '<span class="timeup">⏰ Время вышло</span>' : C.timerHTML()) : '') + '</div>' +
       '<h2 class="q">' + esc(q.question) + '</h2>' + C.imageHTML(q.image, 'qimg');
     if (answering) {
       if (q.type === 'choice') html += '<ol class="options small">' + q.answers.map(function (a) { return '<li>' + esc(a.text) + '</li>'; }).join('') + '</ol>';
-      html += '<div class="actions"><button class="btn primary" data-act="show">Показать ответы команд</button><button class="btn" data-act="skip">Пропустить вопрос</button></div>' +
-        '<p class="muted">Кто ответил — в таблице ниже; там же можно вписать ответ за команду.</p>';
+      html += '<div class="actions"><button class="btn primary" data-act="show">Завершить обсуждение</button><button class="btn" data-act="skip">Пропустить вопрос</button></div>' +
+        '<p class="muted">Кто ответил — в таблице ниже; там же можно вписать ответ за команду. По окончании времени обсуждение закроется само.</p>';
     } else {
+      var allLines = state.revealed.length >= q.answers.length;
       html += q.answers.map(function (a, k) {
         var open = state.revealed.indexOf(k) >= 0;
         return '<div class="pline' + (open ? ' open' : '') + '" data-reveal="' + k + '"><span class="num">' + (k + 1) + '</span><span class="txt">' + esc(a.text) + '</span>' + (open ? C.imageHTML(a.image, 'lim') : '') +
-          '<span class="pct">' + a.pct + '%</span>' + (open ? '<span class="ok">открыто</span>' : '<button class="mini">Открыть</button>') + '</div>';
+          '<span class="pct">' + a.pts + '</span>' + (open ? '<span class="ok">открыто</span>' : '<button class="mini">Открыть</button>') + '</div>';
       }).join('');
+      var hiddenTeams = [], names = C.teamNames(cfg, teams);
+      for (var i = 0; i < state.credits.length; i++) {
+        var c = state.credits[i];
+        if (!(Number.isInteger(c) && state.revealed.indexOf(c) >= 0) && state.misses.indexOf(i) < 0) hiddenTeams.push(names[i] + ' («' + esc(L.answerText(state.answers[i], q)) + '»)');
+      }
       var last = L.nextIndex(state, questions.length) < 0;
-      html += '<div class="actions">' + (state.revealed.length < q.answers.length ? '<button class="btn" data-act="reveal-all">Открыть все</button>' : '') +
+      html += '<div class="actions">' + (!allLines || hiddenTeams.length ? '<button class="btn" data-act="reveal-all">⚡ Открыть всё</button>' : '') +
         (last ? '<button class="btn primary" data-act="next">🏆 Показать итоги</button>' : '<button class="btn primary" data-act="next">Следующий вопрос →</button>') + '</div>';
       if (q.type === 'free' && state.credits.some(function (x) { return x == null; })) {
-        html += '<p class="note">Свободный ввод: в таблице ниже для каждой команды нажмите цифру строки, совпадающей с её ответом (или «мимо»). Потом открывайте строки — в любом порядке.</p>';
+        html += '<p class="note">Свободный ввод: сначала в таблице ниже свяжите ответы команд со строками (цифра строки или «мимо»). Потом открывайте строки — угадавшие команды откроются сами. Неугадавшие открываются кнопкой «👁 открыть» в таблице.</p>';
+      } else if (hiddenTeams.length) {
+        html += '<p class="note">Не угадали: ' + hiddenTeams.join(', ') + ' — их ответы игроки увидят после «👁 открыть» в таблице (или «⚡ Открыть всё»).</p>';
       }
     }
     return html + upnextHTML() + '</div>';
@@ -163,14 +182,17 @@
       ans = row && row.answer != null && row.answer !== '' ? '<span class="ok">✓ ответил</span>' : '<span class="muted">—</span>';
     } else if (state.phase === 'results') {
       var q = questions[state.round], c = state.credits[i];
+      var hit = Number.isInteger(c) && state.revealed.indexOf(c) >= 0, opened = hit || state.misses.indexOf(i) >= 0;
       ans = '<b>' + esc(L.answerText(state.answers[i], q)) + '</b>';
       if (q.type === 'choice') {
-        judge = Number.isInteger(c) && state.revealed.indexOf(c) >= 0 ? '<span class="ok">+' + q.answers[c].pct + '</span>'
-          : (c === -1 ? '<span class="muted">0</span>' : '<span class="muted">' + q.answers[c].pct + '% после открытия строки</span>');
+        judge = hit ? '<span class="ok">+' + q.answers[c].pts + '</span>'
+          : (c === -1 ? (opened ? '<span class="ok">мимо — открыто</span>' : '<button class="chip" data-miss="' + i + '">👁 открыть</button>')
+            : '<span class="muted">+' + q.answers[c].pts + ' после открытия строки</span>');
       } else {
         judge = q.answers.map(function (a, k) {
           return '<button class="chip' + (c === k ? ' on' : '') + '" data-judge="' + i + ':' + k + '" title="' + esc(a.text) + '">' + (k + 1) + '</button>';
-        }).join('') + '<button class="chip miss' + (c === -1 ? ' on' : '') + '" data-judge="' + i + ':-1">мимо</button>';
+        }).join('') + '<button class="chip miss' + (c === -1 ? ' on' : '') + '" data-judge="' + i + ':-1">мимо</button>' +
+          (!opened ? '<button class="chip" data-miss="' + i + '">👁 открыть</button>' : '<span class="ok">открыто</span>');
       }
     }
     return '<tr><td>' + C.icon(cfg, i) + '</td><td><b>' + esc(nm) + '</b></td><td>' + who + '</td><td>' + ans + '</td><td>' + judge + '</td>' +
@@ -236,20 +258,33 @@
         await pull();
         snap = JSON.stringify(state);
         if (act === 'start') {
-          state.history = []; state.skipped = [];   // «Начать игру» в лобби — всегда с чистого счёта
+          state.history = []; state.skipped = []; state.misses = [];   // «Начать игру» в лобби — всегда с чистого счёта
+          state.phase = 'rules';
+          label = 'правила';
+        } else if (act === 'to-teams') {
+          state.phase = 'teams';
+          label = 'составы';
+        } else if (act === 'to-play') {
           var first = L.nextIndex(state, questions.length);
           await sync.clearAnswers();
           if (first < 0) state.phase = 'final'; else L.startRound(state, first, Date.now(), L.secondsFor(questions[first], cfg));
-          label = 'начало игры';
+          label = 'первый вопрос';
         } else if (act === 'show') {
           L.closeRound(state, (await sync.listTeams()).map(function (t) { return t.answer; }), questions[state.round]);
-          label = 'показ ответов';
+          label = 'завершение обсуждения';
         } else if (act === 'reveal') {
           L.reveal(state, arg);
           label = 'открытие строки ' + (arg + 1);
+        } else if (act === 'reveal-miss') {
+          L.revealMiss(state, arg);
+          label = 'открытие ответа команды';
         } else if (act === 'reveal-all') {
           for (var k = 0; k < questions[state.round].answers.length; k++) L.reveal(state, k);
-          label = 'открыть все';
+          for (var t = 0; t < state.credits.length; t++) {
+            var cc = state.credits[t];
+            if (!(Number.isInteger(cc) && state.revealed.indexOf(cc) >= 0)) L.revealMiss(state, t);
+          }
+          label = 'открыть всё';
         } else if (act === 'next') {
           label = L.nextIndex(state, questions.length) < 0 ? 'итоги' : 'следующий вопрос';
           await goNext();
@@ -303,16 +338,20 @@
     var edit = e.target.closest('[data-edit]');
     if (edit) { openEdit(+edit.dataset.edit); return; }
     var chip = e.target.closest('[data-judge]');
-    if (!chip) return;
-    try {
-      var p = chip.dataset.judge.split(':');
-      await pull();
-      var snap = JSON.stringify(state);
-      L.judge(state, +p[0], +p[1]);
-      await sync.setGame(state);
-      pushUndo('судейство', snap);
-      key = ''; await refresh();
-    } catch (err) { C.setErr('Не получилось: ' + (err.message || err)); }
+    if (chip) {
+      try {
+        var p = chip.dataset.judge.split(':');
+        await pull();
+        var snap = JSON.stringify(state);
+        L.judge(state, +p[0], +p[1]);
+        await sync.setGame(state);
+        pushUndo('судейство', snap);
+        key = ''; await refresh();
+      } catch (err) { C.setErr('Не получилось: ' + (err.message || err)); }
+      return;
+    }
+    var miss = e.target.closest('[data-miss]');
+    if (miss) await doAct('reveal-miss', +miss.dataset.miss);
   });
 
   /* Рассадка: клик по имени игрока открывает диалог, кнопки с data-seat сажают сразу (в лобби и в диалоге) */
@@ -485,9 +524,15 @@
     } finally { btn.disabled = false; }
   }
 
+  var autoClosing = false;
   function tick() {
     var now = Date.now();
     if (state.phase === 'answering' && questions[state.round]) C.drawTimer(state, L.secondsFor(questions[state.round], cfg));
     if (L.isTimeUp(state, now) !== wasUp) { wasUp = !wasUp; key = ''; drawStage(); }
+    /* время обсуждения вышло — закрываем обсуждение сами, один раз */
+    if (state.phase === 'answering' && !autoClosing && L.isTimeUp(state, now)) {
+      autoClosing = true;
+      doAct('show').then(function () { autoClosing = false; }, function () { autoClosing = false; });
+    }
   }
 })();

@@ -1,5 +1,5 @@
 @font-face{font-family:Rubik;src:url(../fonts/Rubik.ttf);font-weight:400 900;font-display:swap}
-:root{--green:#00b956;--green2:#35f08f;--green3:#0d3a26;--panel:rgba(7,36,25,.86);--panel2:rgba(13,56,39,.92);--line:rgba(0,185,86,.4);--text:#f3fbf7;--muted:#9bcfb3;--gold:#ffd166;--gold2:#fff0bf;--red:#ff6b6b;--ice:#bfe9ff}
+:root{--green:#00b956;--green2:#35f08f;--green3:#0d3a26;--panel:rgba(7,36,25,.86);--panel2:rgba(13,56,39,.92);--line:rgba(0,185,86,.4);--text:#f3fbf7;--muted:#9bcfb3;--gold:#ffd166;--gold2:#fff0bf;--red:#ff6b6b;--ice:#bfe9ff;--purple:#731982;--berry:#aa5aff;--lime:#aaff00;--sky:#3cb9ff}
 *{box-sizing:border-box}
 /* Корень масштабируется и от ширины, и от высоты экрана: 13px на маленьком ноутбуке, 22px на большом мониторе. Панель ведущего плотнее */
 html{height:100%;font-size:clamp(13px,.8vw + .9vh,22px)}
@@ -61,7 +61,7 @@ body.welcome .santa{display:flex}
 .timer svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
 .timer circle{fill:none;stroke-width:5;stroke-linecap:round}
 .timer .tbg{stroke:rgba(255,255,255,.14)}
-.timer .tfg{stroke:var(--gold);stroke-dasharray:163.4;transition:stroke-dashoffset .5s linear;filter:drop-shadow(0 0 .3rem rgba(255,209,102,.8))}
+.timer .tfg{stroke:url(#tgrad);stroke-dasharray:163.4;transition:stroke-dashoffset .5s linear;filter:drop-shadow(0 0 .3rem rgba(170,90,255,.6))}
 .timer b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 1.25rem Rubik,Arial,sans-serif;color:var(--gold2);font-variant-numeric:tabular-nums}
 .timer.warn .tfg{stroke:var(--red)}
 .timer.warn b{color:var(--red);animation:pulse .6s ease-in-out infinite alternate}
@@ -96,7 +96,8 @@ body.welcome .santa{display:flex}
 .choice:hover:not(:disabled){transform:translateY(-2px);border-color:var(--line)}
 .choice.on{border-color:var(--green2);box-shadow:0 0 0 .2rem rgba(53,240,143,.18),0 0 1.6rem rgba(53,240,143,.45)}
 .choice:disabled{cursor:default}
-.num{display:flex;flex:none;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:50%;background:linear-gradient(180deg,var(--gold2),#e0a92e);box-shadow:0 .15rem .4rem rgba(0,0,0,.4);color:#2a1d00;font:700 1.05rem Rubik,Arial,sans-serif}
+.num{display:flex;flex:none;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:50%;background:linear-gradient(135deg,var(--purple) 45%,var(--berry));box-shadow:0 .15rem .4rem rgba(0,0,0,.4);color:#fff;font:700 1.05rem Rubik,Arial,sans-serif}
+.lines .line:nth-child(even) .num{background:linear-gradient(135deg,var(--green) 40%,var(--lime));color:#04240f}
 .choice .tick{margin-left:auto;color:var(--green2);font-weight:700}
 
 /* ---------- команды, строки, счёт ---------- */
@@ -104,7 +105,7 @@ body.welcome .santa{display:flex}
 .tcard{min-width:0;padding:.6rem .8rem;border:2px solid var(--line);border-radius:1rem;background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
 .tcard .tname{overflow:hidden;color:var(--gold2);font-size:.95rem;font-weight:700;white-space:nowrap;text-overflow:ellipsis}
 .tcard .tans{display:-webkit-box;overflow:hidden;margin-top:.15rem;font-size:1.15rem;font-weight:700;line-height:1.2;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.tcard .tpts{color:var(--green2);font:700 1.25rem Rubik,Arial,sans-serif}
+.tcard .tpts{color:var(--berry);font:700 1.25rem Rubik,Arial,sans-serif;text-shadow:0 0 1rem rgba(170,90,255,.5)}
 .tcard.hit{border-color:var(--green2);box-shadow:0 0 1.4rem rgba(53,240,143,.4)}
 .tcard.miss{opacity:.55}
 .tcard.miss .tans{text-decoration:line-through}
@@ -118,20 +119,23 @@ body.welcome .santa{display:flex}
 .lines{display:flex;flex:1;flex-direction:column;justify-content:space-evenly;gap:.5rem;min-height:0;margin-top:.9rem}
 .line{display:flex;align-items:center;gap:1rem;min-height:3rem;padding:.3rem 1rem;border:2px solid var(--line);border-radius:1rem;background:linear-gradient(180deg,var(--panel2),var(--panel));font-size:1.35rem;box-shadow:0 .3rem .8rem rgba(0,0,0,.3)}
 .line .txt{flex:1;font-weight:700}
-.line .pct{color:var(--green2);font:800 1.9rem Rubik,Arial,sans-serif;text-shadow:0 0 1rem rgba(53,240,143,.5)}
+.line .pct{color:var(--berry);font:800 1.9rem Rubik,Arial,sans-serif;text-shadow:0 0 1rem rgba(170,90,255,.5)}
+/* самая популярная строка (максимум очков) — фирменный градиент purple→berry */
+.line.top{border-color:rgba(170,90,255,.65);background:linear-gradient(135deg,var(--purple) 40%,var(--berry));box-shadow:0 .3rem 1.2rem rgba(115,25,130,.5)}
+.line.top .txt,.line.top .pct{color:#fff;text-shadow:none}
 .line.shut{color:transparent;border-color:rgba(0,185,86,.22);background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 .8rem,rgba(255,255,255,.11) .8rem 1.6rem) var(--panel)}
 .line.shut .num{filter:brightness(.55)}
 .line .num{width:2rem;height:2rem}
 .scorebar{display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem;width:fit-content;max-width:100%;margin:.8rem auto 0;padding:.5rem .8rem;border:1px solid var(--line);border-radius:1.2rem;background:var(--panel)}
 .srow{display:flex;align-items:center;gap:.5rem;padding:.3rem 1rem;border:1px solid var(--line);border-radius:99px;background:rgba(0,0,0,.22);font-size:1rem}
 .srow .spts{font:800 1.15rem Rubik,Arial,sans-serif}
-.srow.lead{border-color:var(--gold);box-shadow:0 0 1rem rgba(255,209,102,.35)}
-.srow.lead .spts{color:var(--gold2)}
+.srow.lead{border-color:transparent;background:linear-gradient(135deg,var(--purple) 45%,var(--berry));box-shadow:0 0 1rem rgba(170,90,255,.35);color:#fff}
+.srow.lead .spts{color:#fff}
 .srow.mine{outline:2px solid var(--green2);outline-offset:1px}
 
 /* ---------- обложка, формы, итоги ---------- */
 .logo{margin:0 auto .2rem;font-size:8rem;line-height:1;text-align:center;color:var(--gold2);filter:drop-shadow(0 0 1.2rem rgba(255,215,90,.45))}
-.title{margin:.4rem 0 .2rem;background:linear-gradient(180deg,var(--gold2),#e0a92e 60%,#b8860b);-webkit-background-clip:text;background-clip:text;color:transparent;font:800 3.4rem/1.1 Rubik,Arial,sans-serif;text-align:center}
+.title{margin:.4rem 0 .2rem;background:linear-gradient(135deg,var(--green) 25%,var(--lime));-webkit-background-clip:text;background-clip:text;color:transparent;font:800 3.4rem/1.1 Rubik,Arial,sans-serif;text-align:center}
 .title.md{margin-bottom:.8rem;font-size:2.6rem}
 .card{padding:1rem 1.2rem;border:2px solid var(--line);border-radius:1.2rem;background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 .4rem 1.2rem rgba(0,0,0,.35)}
 .joincard{width:min(100%,26rem);margin-top:1rem;text-align:left}
@@ -151,7 +155,8 @@ input,select{display:block;width:100%;padding:.55rem .8rem;border:1px solid var(
 .rowform input{flex:1;width:auto}
 .btn{padding:.55rem 1.1rem;border:1px solid var(--line);border-radius:.8rem;background:var(--panel);color:var(--text);font:1.05rem Arial,"Segoe UI",sans-serif;cursor:pointer}
 .btn:hover:not(:disabled){border-color:var(--green2)}
-.btn.primary{border:0;background:linear-gradient(180deg,var(--green2),var(--green));box-shadow:0 .3rem 1rem rgba(0,185,86,.4);color:#032015;font-weight:700}
+.btn.primary{border:0;background:linear-gradient(135deg,var(--purple) 45%,#9a3bb8);box-shadow:0 .3rem 1rem rgba(115,25,130,.45);color:#fff;font-weight:700}
+.btn.primary:hover:not(:disabled){background:#8a21a0;border-color:#8a21a0}
 .btn.danger{border-color:var(--red);color:var(--red)}
 .btn:disabled{opacity:.5;cursor:default}
 .waiting{margin:.9rem 0 0;color:var(--gold2);font-size:1.05rem;text-align:center;animation:glow 1.8s ease-in-out infinite alternate}
@@ -191,7 +196,7 @@ input,select{display:block;width:100%;padding:.55rem .8rem;border:1px solid var(
 .pline:hover:not(.open){border-color:var(--green2)}
 .pline.open{cursor:default;border-color:var(--green2);background:var(--green3)}
 .pline .txt{flex:1}
-.pline .pct{min-width:3rem;font-weight:700;text-align:right}
+.pline .pct{min-width:3rem;color:var(--berry);font:800 1.25rem Rubik,Arial,sans-serif;text-align:right}
 .pline .num{width:1.7rem;height:1.7rem;font-size:.95rem}
 .note{margin:.7rem 0 0;color:var(--gold2)}
 .mini{padding:.15rem .7rem;border:1px solid var(--line);border-radius:.5rem;background:rgba(0,0,0,.35);color:var(--text);font:inherit;font-size:.85rem;cursor:pointer}
@@ -213,3 +218,10 @@ table.teams{width:100%;border-spacing:0;border:2px solid var(--line);border-radi
 .pick-team{display:block;padding:.7rem;border:2px solid var(--line);border-radius:.8rem;background:var(--panel);color:var(--text);font:inherit;font-size:1rem;cursor:pointer;text-align:center}
 .pick-team:hover{border-color:var(--green2)}
 .pick-team.on{border-color:var(--green2);background:var(--green3);font-weight:700}
+
+/* ---------- дополнения: «наоборот», скрытые ответы, правила ---------- */
+.rare{display:inline-block;margin:-.2rem 0 .6rem;padding:.25rem .9rem;border-radius:.7rem;background:var(--purple);color:#fff;font:700 1.05rem Rubik,Arial,sans-serif}
+.tans .secret{color:var(--muted);font-weight:400;font-style:italic}
+.rule{margin:0 0 .6rem;font-size:1.2rem;line-height:1.35}
+.rule:last-child{margin-bottom:0}
+.naming{margin:.2rem 0 .7rem;font-size:1.25rem;color:var(--green2)}

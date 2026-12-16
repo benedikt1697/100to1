@@ -2,16 +2,19 @@
 var assert = require('assert');
 var L = require('../js/logic.js');
 
-var questions = [
+/* файл с процентами: parseContent сам считает очки по популярности (A=3, B=2, C=1 / X=3, Y=2, Z=1) */
+var questions = L.parseContent([
   { type: 'choice', question: 'q1', answers: [{ text: 'A', pct: 40 }, { text: 'B', pct: 35 }, { text: 'C', pct: 25 }] },
   { type: 'free', question: 'q2', answers: [{ text: 'X', pct: 50 }, { text: 'Y', pct: 30 }, { text: 'Z', pct: 20 }] }
-];
+]).questions;
+assert.deepStrictEqual(questions[0].answers.map(function (a) { return a.pts; }), [3, 2, 1]);
 var cfg = { defaultSeconds: 60 };
 var s;
 
 // lobby -> answering
 s = L.normalize(null);
 assert.strictEqual(s.phase, 'lobby');
+assert.deepStrictEqual(s.misses, []);
 L.startRound(s, 0, 1000, L.secondsFor(questions[0], cfg));
 assert.strictEqual(s.phase, 'answering');
 assert.strictEqual(s.deadline, 61000);
@@ -23,30 +26,37 @@ assert.strictEqual(L.totals(s, questions, 3).join(), '0,0,0');
 L.closeRound(s, [1, null, 0], questions[0]);
 assert.deepStrictEqual(s.answers, [1, null, 0]);
 assert.deepStrictEqual(s.credits, [1, -1, 0]);
+assert.deepStrictEqual(s.misses, []);
 assert.strictEqual(L.totals(s, questions, 3).join(), '0,0,0');
 L.reveal(s, 0);
-assert.strictEqual(L.totals(s, questions, 3).join(), '0,0,40');
+assert.strictEqual(L.totals(s, questions, 3).join(), '0,0,3');
 L.reveal(s, 1);
-assert.strictEqual(L.totals(s, questions, 3).join(), '35,0,40');
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,3');
 L.reveal(s, 1);
 assert.deepStrictEqual(s.revealed, [0, 1]);
+
+// неугадавшая команда видна игрокам только после «открыть ответ» ведущего
+assert.strictEqual(L.revealMiss(s, 1), s);
+L.revealMiss(s, 1);
+assert.deepStrictEqual(s.misses, [1]);
 
 // next round keeps the score
 L.finishRound(s);
 assert.strictEqual(s.history.length, 1);
-assert.strictEqual(L.totals(s, questions, 3).join(), '35,0,40');
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,3');
+assert.deepStrictEqual(s.misses, [], 'переход к следующему вопросу сбрасывает открытия «мимо»');
 L.startRound(s, 1, 2000, 60);
 assert.strictEqual(L.isTimeUp(s, 5000), false);
-assert.strictEqual(L.totals(s, questions, 3).join(), '35,0,40');
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,3');
 
 // free: the host judges against the lines
 L.closeRound(s, ['  y  ', '', 'X'], questions[1]);
 assert.deepStrictEqual(s.answers, ['y', null, 'X']);
 assert.deepStrictEqual(s.credits, [null, -1, null], 'free: ответившие ждут судью, без ответа — сразу мимо');
 L.judge(s, 2, 0); L.judge(s, 0, -1);
-assert.strictEqual(L.totals(s, questions, 3).join(), '35,0,40');
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,3');
 L.reveal(s, 0);
-assert.strictEqual(L.totals(s, questions, 3).join(), '35,0,90');
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,6');
 assert.strictEqual(L.answerText(s.answers[1], questions[1]), 'Нет ответа');
 assert.strictEqual(L.answerText(2, questions[0]), 'C');
 assert.strictEqual(L.answerText(null, questions[0]), 'Нет ответа');
@@ -54,7 +64,7 @@ assert.strictEqual(L.answerText(null, questions[0]), 'Нет ответа');
 // finish
 L.finishRound(s); s.phase = 'final';
 assert.strictEqual(s.history.length, 2);
-assert.strictEqual(L.totals(s, questions, 3).join(), '35,0,90');
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,6');
 
 // skipping: a skipped question never comes back, the rest keep their order
 s = L.normalize(null);
@@ -70,7 +80,7 @@ assert.strictEqual(L.secondsFor({ seconds: 0 }, { defaultSeconds: 30 }), 30);
 // config validation
 assert.strictEqual(L.validateQuestions(questions), null);
 assert.ok(L.validateQuestions([]));
-assert.ok(L.validateQuestions([{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 101 }] }]));
+assert.ok(L.validateQuestions([{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 101 }, { text: 'b', pct: 5 }] }]));
 assert.ok(L.validateQuestions([{ type: 'free', question: 'q', answers: [{ text: 'a', pct: 10 }] }]));
 assert.strictEqual(L.secondsFor({ seconds: 0 }, cfg), 60);
 assert.strictEqual(L.secondsFor({ seconds: 90 }, cfg), 90);
@@ -83,12 +93,25 @@ var full = [
 assert.deepStrictEqual(L.parseContent(full), { settings: {}, questions: full });
 assert.deepStrictEqual(L.parseContent({ settings: { teamCount: 4, defaultSeconds: 20 }, questions: full }).settings, { teamCount: 4, defaultSeconds: 20 });
 assert.deepStrictEqual(L.parseContent({ settings: { junk: 1 }, questions: full }).settings, {});
+
+// файл с готовыми очками: parseContent их не трогает, «rare» включается флагом
+var byPts = L.parseContent([
+  { type: 'choice', question: 'наоборот', rare: true, answers: [{ text: 'A', pts: 5 }, { text: 'B', pts: 2 }, { text: 'C', pts: 1 }] }
+]).questions[0];
+assert.deepStrictEqual(byPts.answers.map(function (a) { return a.pts; }), [5, 2, 1]);
+assert.strictEqual(byPts.rare, true);
+
 var badContent = [
   null, {}, { settings: {} }, 'x', [[]],
   [{ type: 'quiz', question: 'q', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
   [{ type: 'choice', question: ' ', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
   [{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 10 }] }],
   [{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 101 }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a', pts: 0 }, { text: 'b', pts: 5 }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a', pts: 2 }, { text: 'b', pts: 'x' }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a', pts: 2 }, { text: 'b', pct: 5 }] }],
+  [{ type: 'choice', question: 'q', answers: [{ text: 'a' }, { text: 'b' }] }],
+  [{ type: 'choice', question: 'q', rare: 'yes', answers: [{ text: 'a', pts: 2 }, { text: 'b', pts: 1 }] }],
   [{ type: 'choice', question: 'q', image: 'мем.png', answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
   [{ type: 'choice', question: 'q', answers: [{ text: 'a', pct: 10, image: 'a.png/../../x' }, { text: 'b', pct: 5 }] }],
   [{ type: 'choice', question: 'q', seconds: 2, answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],

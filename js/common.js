@@ -2,7 +2,7 @@
 window.L100 = (function () {
   'use strict';
   var L = window.L100Logic;
-  var ICONS = ['🐧', '🎄', '⛄', '🦌', '🎅', '🎁', '🐲', '🚀', '⭐', '🦊', '🐸', '🐯'];
+  var ICONS = ['🐧', '🎄', '⛄', '❄', '🎅', '🎁', '🐲', '🚀', '⭐', '🦊', '🐸', '🐯'];
   var RING = 163.4;   // длина кольца таймера
 
   function esc(s) {
@@ -101,7 +101,7 @@ window.L100 = (function () {
   function icon(cfg, i) { var list = cfg.teamIcons && cfg.teamIcons.length ? cfg.teamIcons : ICONS; return list[i % list.length]; }
 
   function timerHTML() {
-    return '<div class="timer" id="timer"><svg viewBox="0 0 60 60"><circle class="tbg" cx="30" cy="30" r="26"/><circle class="tfg" cx="30" cy="30" r="26"/></svg><b></b></div>';
+    return '<div class="timer" id="timer"><svg viewBox="0 0 60 60"><defs><linearGradient id="tgrad" x1="0" y1="1" x2="1" y2="0"><stop offset="35%" stop-color="#aa5aff"/><stop offset="100%" stop-color="#3cb9ff"/></linearGradient></defs><circle class="tbg" cx="30" cy="30" r="26"/><circle class="tfg" cx="30" cy="30" r="26"/></svg><b></b></div>';
   }
 
   /* Обновляет кольцо и цифры таймера; возвращает оставшиеся миллисекунды */
@@ -122,22 +122,29 @@ window.L100 = (function () {
     }).join('') + '</div>';
   }
 
-  /* Карточки команд с их ответами; fresh — команды, у которых только что зачислились очки */
+  /* Карточки команд с их ответами; fresh — команды, у которых только что зачислились очки.
+     До открытия строк чужие ответы скрыты: видно свой ответ и карточки, чья строка уже открыта
+     (или те, что ведущий раскрыл вручную кнопкой «открыть ответ») */
   function teamCards(state, q, names, cfg, me, fresh) {
     return '<div class="tcards" style="--n:' + names.length + '">' + names.map(function (nm, i) {
-      var c = state.credits[i], hit = Number.isInteger(c) && state.revealed.indexOf(c) >= 0;
-      return '<div class="tcard' + (hit ? ' hit' : '') + (c === -1 ? ' miss' : '') + (me === i ? ' mine' : '') + (hit && fresh && fresh.indexOf(i) >= 0 ? ' pop' : '') + '" data-team="' + i + '">' +
-        '<div class="tname">' + icon(cfg, i) + ' ' + esc(nm) + '</div><div class="tans">' + esc(L.answerText(state.answers[i], q)) + '</div>' +
-        (hit ? '<div class="tpts">+' + q.answers[c].pct + '</div>' : '') + '</div>';
+      var c = state.credits[i];
+      var hit = Number.isInteger(c) && state.revealed.indexOf(c) >= 0;
+      var opened = hit || state.misses.indexOf(i) >= 0 || i === me;
+      var txt = opened ? esc(L.answerText(state.answers[i], q)) : '<span class="tans secret">🔒 ответ скрыт</span>';
+      return '<div class="tcard' + (hit ? ' hit' : '') + (opened && c === -1 ? ' miss' : '') + (i === me ? ' mine' : '') + (hit && fresh && fresh.indexOf(i) >= 0 ? ' pop' : '') + '" data-team="' + i + '">' +
+        '<div class="tname">' + icon(cfg, i) + ' ' + esc(nm) + '</div><div class="tans">' + txt + '</div>' +
+        (hit ? '<div class="tpts">+' + q.answers[c].pts + '</div>' : '') + '</div>';
     }).join('') + '</div>';
   }
 
-  /* Строки с ответами: закрытые пустые, у открытых текст, процент и картинка (если к ответу приложена); fresh — только что открытые */
+  /* Строки с ответами: закрытые пустые, у открытых текст, очки и картинка (если к ответу приложена);
+     fresh — только что открытые; top — самая популярная строка (максимум очков), она с градиентной заливкой */
   function linesHTML(state, q, fresh) {
+    var top = Math.max.apply(null, q.answers.map(function (a) { return a.pts || 0; }));
     return '<div class="lines">' + q.answers.map(function (a, k) {
       var open = state.revealed.indexOf(k) >= 0;
-      return '<div class="line' + (open ? ' open' : ' shut') + (open && fresh && fresh.indexOf(k) >= 0 ? ' pop' : '') + '" data-k="' + k + '"><span class="num">' + (k + 1) + '</span>' +
-        (open ? '<span class="txt">' + esc(a.text) + '</span>' + imageHTML(a.image, 'lim') + '<span class="pct">' + a.pct + '%</span>' : '') + '</div>';
+      return '<div class="line' + (open ? ' open' : ' shut') + (open && fresh && fresh.indexOf(k) >= 0 ? ' pop' : '') + (open && a.pts === top ? ' top' : '') + '" data-k="' + k + '"><span class="num">' + (k + 1) + '</span>' +
+        (open ? '<span class="txt">' + esc(a.text) + '</span>' + imageHTML(a.image, 'lim') + '<span class="pct">' + a.pts + '</span>' : '') + '</div>';
     }).join('') + '</div>';
   }
 

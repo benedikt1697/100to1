@@ -79,14 +79,14 @@
     if (refreshing || sync.locked()) return;
     refreshing = true;
     try {
-      var inLobby = state.phase === 'lobby' || !me || !me.team;
-      var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, inLobby && playersDirty ? sync.listPlayers() : null]);
+      var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || !me || !me.team;
+      var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, withPlayers && playersDirty ? sync.listPlayers() : null]);
       state = L.normalize(r[0]);
       await loadContent();
       if (r[1]) { teams = r[1]; teamsDirty = false; }
       if (me && me.team > cfg.teamCount) { me.team = 0; saveMe(); }
+      if (r[2]) { players = r[2]; playersDirty = false; }
       if (me && (state.phase === 'lobby' || !me.team)) {
-        if (r[2]) { players = r[2]; playersDirty = false; }
         // игру сбросили — запись игрока стёрлась, заходим заново (снова без команды)
         if (!players.some(function (p) { return p.id === me.id; })) {
           me.id = (await sync.join(me.name, 0)).id; saveMe();
@@ -110,7 +110,7 @@
     state.revealed.forEach(function (k) { if (prev.revealed.indexOf(k) < 0) freshLines.push(k); });
     for (var i = 0; i < state.credits.length; i++) if (!hit(prev, i) && hit(state, i)) freshCards.push(i);
     var my = me && me.team ? me.team - 1 : -1;
-    freshMiss = my >= 0 && prev.credits[my] == null && state.credits[my] === -1;
+    freshMiss = my >= 0 && ((prev.credits[my] == null && state.credits[my] === -1) || (prev.misses.indexOf(my) < 0 && state.misses.indexOf(my) >= 0));
   }
 
   function effects() {
@@ -141,15 +141,16 @@
     // вопросы ещё не получены с сервера — раунд рисовать нечем, перерисуем, когда придут
     if (me && me.team && (state.phase === 'answering' || state.phase === 'results') && !questions[state.round]) return;
     var names = C.teamNames(cfg, teams), now = Date.now(), up = L.isTimeUp(state, now);
-    var inLobby = state.phase === 'lobby' || !me || !me.team;
+    var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || !me || !me.team;
     var k = me
       ? [JSON.stringify(state), JSON.stringify(myTeam()), names.join('|'), up ? 'up' : '', me.team, editingRound, freshLines.join(), freshCards.join(), freshMiss,
-         inLobby ? players.map(function (p) { return p.id + ':' + p.team_id + ':' + (C.isOnline(p, now) ? 1 : 0); }).join(',') : ''].join('|')
+         withPlayers ? players.map(function (p) { return p.id + ':' + p.team_id + ':' + (C.isOnline(p, now) ? 1 : 0); }).join(',') : ''].join('|')
       : ['join', names.join('|'), joinErr, state.music].join('|');
     if (!force && k === key) return;
     key = k;
     document.body.classList.toggle('welcome', state.phase === 'lobby');
     app.innerHTML = !me ? viewJoin() : !me.team ? viewWaiting() : state.phase === 'lobby' ? viewLobby(names)
+      : state.phase === 'rules' ? viewRules(names) : state.phase === 'teams' ? viewTeams(names)
       : state.phase === 'answering' ? viewAnswering(names) : state.phase === 'results' ? viewResults(names) : viewFinal(names);
     bind();
     freshLines.forEach(function (k) { D.pop('.line[data-k="' + k + '"]'); });
@@ -188,17 +189,41 @@
       '<div class="card myteam"><div class="mebar"><span class="meteam">' + C.icon(cfg, me.team - 1) + ' Вы в команде «' + esc(names[me.team - 1]) + '»</span><span class="muted">' + esc(me.name) + '</span></div>' +
       '<form id="rename" class="rowform"><input name="name" maxlength="30" autocomplete="off" placeholder="Придумайте название команды"><button class="btn">Сохранить</button></form>' +
       '<p class="waiting">Ждём начала игры — оставьте вкладку открытой</p></div>' +
-      '<div class="tcards" style="--n:' + names.length + '">' + names.map(function (nm, i) {
-        var members = players.filter(function (p) { return p.team_id === i + 1; });
-        return '<div class="tcard' + (i === me.team - 1 ? ' mine' : '') + '"><div class="tname">' + C.icon(cfg, i) + ' ' + esc(nm) + '</div><div class="members">' +
-          (members.map(function (p) { return '<span class="mem' + (C.isOnline(p, now) ? '' : ' off') + '">' + esc(p.name) + '</span>'; }).join('') || '<span class="muted">пока никого</span>') +
-          '</div></div>';
-      }).join('') + '</div></div>' + D.forest();
+      lobbyCards(names, now) + '</div>' + D.forest();
+  }
+
+  /* Карточки команд с составом — общий кусок лобби и экрана «Составы» */
+  function lobbyCards(names, now) {
+    return '<div class="tcards" style="--n:' + names.length + '">' + names.map(function (nm, i) {
+      var members = players.filter(function (p) { return p.team_id === i + 1; });
+      return '<div class="tcard' + (me && i === me.team - 1 ? ' mine' : '') + '"><div class="tname">' + C.icon(cfg, i) + ' ' + esc(nm) + '</div><div class="members">' +
+        (members.map(function (p) { return '<span class="mem' + (C.isOnline(p, now) ? '' : ' off') + '">' + esc(p.name) + '</span>'; }).join('') || '<span class="muted">пока никого</span>') +
+        '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  function viewRules(names) {
+    return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title md">Правила игры</h1>' +
+      '<div class="card rules"><p class="rule">Мы спросили 100 человек — на табло их самые популярные ответы.</p>' +
+      '<p class="rule">Каждой команде — один ответ на вопрос: выбирайте вариант из списка или пишите свой, его зачтёт ведущий.</p>' +
+      '<p class="rule">Очки = популярность ответа: самый популярный приносит больше всего очков, редкий — меньше всего. В вопросах «наоборот» всё зеркально: очки за самое редкое!</p>' +
+      '<p class="rule">Победитель — по сумме очков за все раунды.</p></div>' +
+      '<div class="card myteam"><div class="mebar"><span class="meteam">' + C.icon(cfg, me.team - 1) + ' Вы в команде «' + esc(names[me.team - 1]) + '»</span><span class="muted">' + esc(me.name) + '</span></div>' +
+      '<p class="naming">🎄 <b>Придумайте название команды!</b></p>' +
+      '<form id="rename" class="rowform"><input name="name" maxlength="30" autocomplete="off" placeholder="Название команды"><button class="btn">Сохранить</button></form></div>' +
+      '<p class="waiting">Ждём ведущего — оставьте вкладку открытой</p></div>' + D.forest();
+  }
+
+  function viewTeams(names) {
+    return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title md">Составы команд</h1>' +
+      lobbyCards(names, Date.now()) +
+      '<p class="waiting">Ждём ведущего — скоро первый вопрос</p></div>' + D.forest();
   }
 
   function viewAnswering(names) {
     var q = questions[state.round], cur = myTeam() ? myTeam().answer : null, locked = L.isTimeUp(state, Date.now());
-    var html = '<div class="wrap">' + topHTML(q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод', names, true) + '<h1 class="q">' + esc(q.question) + '</h1>';
+    var html = '<div class="wrap">' + topHTML(q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод', names, true) + '<h1 class="q">' + esc(q.question) + '</h1>' +
+      (q.rare ? '<p class="rare">🔄 Наоборот! Очки — за самый <b>редкий</b> ответ</p>' : '');
     var side = '';
     if (q.type === 'choice') {
       side += '<div class="choices">' + q.answers.map(function (a, i) {
@@ -213,7 +238,7 @@
       side += '<form id="free" class="rowform"><input name="text" maxlength="60" autocomplete="off" placeholder="' + esc(q.placeholder || 'Напишите ответ команды') + '"' + (locked ? ' disabled' : '') + '>' +
         '<button class="btn primary" type="submit"' + (locked ? ' disabled' : '') + '>Ответить</button></form>';
     }
-    if (q.type === 'free') side += '<p class="hint">Ответ видит только ваша команда — чужие откроются после конца обсуждения</p>';
+    if (q.type === 'free') side += '<p class="hint">Ответ видит только ваша команда — на табло он появится, когда ведущий откроет совпавшую строку</p>';
     // с картинкой к вопросу варианты стоят справа от неё: по высоте экран ничего не тесняет
     html += q.image ? '<div class="qsplit">' + C.imageHTML(q.image, 'qimg') + '<div class="qside">' + side + '</div></div>' : side;
     return html + '</div>' + C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
@@ -221,7 +246,9 @@
 
   function viewResults(names) {
     var q = questions[state.round];
-    return '<div class="wrap">' + topHTML('голоса команд', names, false) + '<h1 class="q small">' + esc(q.question) + '</h1>' + C.imageHTML(q.image, 'qimg small') +
+    return '<div class="wrap">' + topHTML('голоса команд', names, false) + '<h1 class="q small">' + esc(q.question) + '</h1>' +
+      (q.rare ? '<p class="rare">🔄 Наоборот! Победил самый редкий ответ</p>' : '') +
+      C.imageHTML(q.image, 'qimg small') +
       C.teamCards(state, q, names, cfg, me.team - 1, freshCards) + C.linesHTML(state, q, freshLines) + '</div>' +
       C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
   }

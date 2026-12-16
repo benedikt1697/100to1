@@ -1,7 +1,7 @@
 /* Декор и эффекты: гирлянда, снег, ёлки, Дед Мороз, конфетти и салюты */
 window.L100Decor = (function () {
   'use strict';
-  var COLORS = ['#ffd166', '#35f08f', '#bfe9ff', '#ff6b6b', '#fff3c4'];
+  var COLORS = ['#aaff00', '#3cb9ff', '#aa5aff', '#e64de6', '#ffffff'];   /* дополнительные цвета бренда */
   var PHRASES = ['Я на созвоне. Подарки согласуем', 'Перезвоню после курантов', 'Отчёт по снегу сдал? Хорошо', 'Минуты тают, как и я', 'Ёлку ставим по регламенту', 'Салют запускаем без опозданий'];
   var cv, cx, ps = [], raining = false, running = false;
 
@@ -42,8 +42,8 @@ window.L100Decor = (function () {
       '<rect x="88" y="220" width="24" height="36" rx="4" fill="#6b4423"/>' +
       '<polygon points="100,98 188,220 12,220" fill="#0b6b3d"/><polygon points="100,56 166,160 34,160" fill="#0d7d47"/><polygon points="100,22 146,104 54,104" fill="#109954"/>' +
       '<polygon points="100,1 104.1,12.3 116.2,12.7 106.7,20.2 110,31.7 100,25 90,31.7 93.3,20.2 83.8,12.7 95.9,12.3" fill="#ffd166"/>' +
-      lamp(100, 80, '#ffd166', 0) + lamp(76, 128, '#ff6b6b', 1) + lamp(128, 140, '#bfe9ff', 2) + lamp(58, 190, '#35f08f', 1) +
-      lamp(146, 186, '#ffd166', 2) + lamp(100, 168, '#ff6b6b', 0) + lamp(84, 214, '#fff3c4', 2) + lamp(118, 206, '#35f08f', 1) +
+      lamp(100, 80, '#aa5aff', 0) + lamp(76, 128, '#3cb9ff', 1) + lamp(128, 140, '#e64de6', 2) + lamp(58, 190, '#1efa64', 1) +
+      lamp(146, 186, '#aaff00', 2) + lamp(100, 168, '#3cb9ff', 0) + lamp(84, 214, '#aa5aff', 2) + lamp(118, 206, '#e64de6', 1) +
       '</svg>';
   }
   function forest() { return '<div class="forest">' + [8, 12, 7, 14, 9, 13, 8].map(tree).join('') + '</div>'; }
