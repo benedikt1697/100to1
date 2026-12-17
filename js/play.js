@@ -3,7 +3,7 @@
   'use strict';
   var L = window.L100Logic, C = window.L100, A = window.L100Audio, D = window.L100Decor;
   var esc = C.esc, app = document.getElementById('app'), hint = document.getElementById('soundhint');
-  var cfg, questions, sync, me = null;
+  var cfg, questions, sync, rounds = [], me = null;
   var state = L.normalize(null), teams = [], players = [], prev = null, key = '';
   var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1;
   var wasUp = false, tickSec = -1, tickN = 0, teamsDirty = true, playersDirty = true;
@@ -12,7 +12,7 @@
 
   try {
     var c = await C.loadConfig();
-    cfg = c.cfg; questions = c.questions;
+    cfg = c.cfg; questions = c.questions; rounds = c.rounds || [];
   } catch (e) { return C.fatal(e.message); }
   sync = C.createSync(cfg);
   document.title = cfg.title;
@@ -139,7 +139,7 @@
   /* Перерисовка только когда данные изменились — иначе опрос стирал бы то, что игрок печатает */
   function draw(force) {
     // вопросы ещё не получены с сервера — раунд рисовать нечем, перерисуем, когда придут
-    if (me && me.team && (state.phase === 'answering' || state.phase === 'results') && !questions[state.round]) return;
+    if (me && me.team && (state.phase === 'answering' || state.phase === 'results' || state.phase === 'roundintro') && !questions[state.round]) return;
     var names = C.teamNames(cfg, teams), now = Date.now(), up = L.isTimeUp(state, now);
     var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || !me || !me.team;
     var k = me
@@ -151,19 +151,32 @@
     document.body.classList.toggle('welcome', state.phase === 'lobby');
     app.innerHTML = !me ? viewJoin() : !me.team ? viewWaiting() : state.phase === 'lobby' ? viewLobby(names)
       : state.phase === 'rules' ? viewRules(names) : state.phase === 'teams' ? viewTeams(names)
+      : state.phase === 'roundintro' ? viewIntro()
       : state.phase === 'answering' ? viewAnswering(names) : state.phase === 'results' ? viewResults(names) : viewFinal(names);
     bind();
     freshLines.forEach(function (k) { D.pop('.line[data-k="' + k + '"]'); });
     if (freshMiss) { var card = app.querySelector('.tcard[data-team="' + (me.team - 1) + '"]'); if (card) card.classList.add('shake'); }
   }
 
-  function roundLabel() { return 'Раунд ' + (state.round + 1) + ' из ' + questions.length; }
+  /* Метаданные тематического раунда для индекса вопроса (или null, если файл вопросов без раундов) */
+  function roundMeta(idx) {
+    for (var i = 0; i < rounds.length; i++) {
+      var r = rounds[i];
+      if (idx >= r.start && idx < r.start + r.count) return { n: i + 1, title: r.title };
+    }
+    return null;
+  }
+  function roundLabel() {
+    var m = roundMeta(state.round);
+    return m ? 'Раунд ' + m.n + ' · ' + m.title : 'Раунд ' + (state.round + 1) + ' из ' + questions.length;
+  }
   function volHTML() {
     var v = Math.round(A.getVolume() * 100);
     return '<label class="vol" title="Громкость музыки и звуков">' + (v ? '🔊' : '🔇') + '<input id="vol" type="range" min="0" max="100" value="' + v + '"></label>';
   }
   function topHTML(tag, names, withTimer) {
-    return '<div class="top"><span class="round">' + roundLabel() + '<span class="tag">' + tag + '</span></span><span class="grow"></span>' +
+    var m = roundMeta(state.round), pos = m ? '<span class="tag">вопрос ' + (state.round + 1) + ' из ' + questions.length + '</span>' : '';
+    return '<div class="top"><span class="round">' + roundLabel() + '<span class="tag">' + tag + '</span>' + pos + '</span><span class="grow"></span>' +
       (me.team ? '<span class="team-pill">' + C.icon(cfg, me.team - 1) + ' ' + esc(names[me.team - 1]) + '</span>' : '') + volHTML() + (withTimer ? C.timerHTML() : '') + '</div>';
   }
   var lobbyTop = '<div class="top"><span class="grow"></span>' + volHTML() + '</div>';
@@ -218,6 +231,14 @@
     return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title md">Составы команд</h1>' +
       lobbyCards(names, Date.now()) +
       '<p class="waiting">Ждём ведущего — скоро первый вопрос</p></div>' + D.forest();
+  }
+
+  function viewIntro() {
+    var m = roundMeta(state.round) || { n: '', title: cfg.title };
+    return lobbyTop + '<div class="wrap center">' + emblem +
+      '<p class="roundbig">Раунд ' + m.n + '</p>' +
+      '<h1 class="title md">' + esc(m.title) + '</h1>' +
+      '<p class="waiting">Ждём ведущего — оставьте вкладку открытой</p></div>' + D.forest();
   }
 
   function viewAnswering(names) {

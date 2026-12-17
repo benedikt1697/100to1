@@ -90,9 +90,18 @@ var full = [
   { type: 'choice', question: 'q1', seconds: 45, image: 'tree.png', answers: [{ text: 'A', pct: 40, image: 'meme-1.jpg' }, { text: 'B', pct: 35 }] },
   { type: 'free', question: 'q2', placeholder: 'Напишите', answers: [{ text: 'X', pct: 50 }, { text: 'Y', pct: 30 }, { text: 'Z', pct: 20 }] }
 ];
-assert.deepStrictEqual(L.parseContent(full), { settings: {}, questions: full });
+assert.deepStrictEqual(L.parseContent(full), { settings: {}, questions: full, rounds: [] });
 assert.deepStrictEqual(L.parseContent({ settings: { teamCount: 4, defaultSeconds: 20 }, questions: full }).settings, { teamCount: 4, defaultSeconds: 20 });
 assert.deepStrictEqual(L.parseContent({ settings: { junk: 1 }, questions: full }).settings, {});
+
+// тематические раунды: вопросы склеиваются в один список, метаданные раундов возвращаются отдельно
+var validQ = { type: 'choice', question: 'q', answers: [{ text: 'a', pts: 2 }, { text: 'b', pts: 1 }] };
+var rd = L.parseContent({ rounds: [
+  { title: 'Стол', questions: [validQ] },
+  { title: 'Тренды', questions: [validQ, validQ] }
+] });
+assert.deepStrictEqual(rd.rounds, [{ title: 'Стол', start: 0, count: 1 }, { title: 'Тренды', start: 1, count: 2 }]);
+assert.strictEqual(rd.questions.length, 3);
 
 // файл с готовыми очками: parseContent их не трогает, «rare» включается флагом
 var byPts = L.parseContent([
@@ -117,7 +126,11 @@ var badContent = [
   [{ type: 'choice', question: 'q', seconds: 2, answers: [{ text: 'a', pct: 10 }, { text: 'b', pct: 5 }] }],
   { settings: { teamCount: 0 }, questions: full },
   { settings: { defaultSeconds: 900 }, questions: full },
-  { settings: [], questions: full }
+  { settings: [], questions: full },
+  { rounds: [{ title: '', questions: [validQ] }, { title: 'x', questions: [validQ] }] },
+  { rounds: [{ title: 'x' }, { title: 'y', questions: [validQ] }] },
+  { rounds: [{ title: 'x', questions: [] }, { title: 'y', questions: [validQ] }] },
+  { rounds: [{ title: 'x', questions: [validQ] }] }
 ];
 badContent.forEach(function (doc) { assert.throws(function () { L.parseContent(doc); }, Error); });
 // the message names the exact question and variant

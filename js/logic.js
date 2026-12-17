@@ -6,7 +6,7 @@
 
   function initialState() {
     return {
-      phase: 'lobby',   // lobby | rules | teams | answering | results | final
+      phase: 'lobby',   // lobby | rules | teams | roundintro | answering | results | final
       round: -1,        // индекс текущего вопроса
       deadline: 0,      // epoch-ms окончания обсуждения
       answers: [],      // ответ каждой команды: choice — индекс варианта, free — текст, null — нет ответа
@@ -24,11 +24,26 @@
   var IMAGE_NAME = /^[A-Za-z0-9_-]{1,40}\.(png|jpg|jpeg|gif|webp)$/i;
   var IMAGE_HINT = 'имя файла картинки (png, jpg, gif, webp): латиница, цифры, дефис, подчёркивание';
 
-  /* Файл вопросов: массив — только вопросы; объект вида {settings, questions} — ещё и настройки игры.
+  /* Файл вопросов: массив — только вопросы; {questions} — ещё и настройки; {rounds: [{title, questions}]} —
+     вопросы, разбитые на тематические раунды (у игрока перед началом раунда — большая заставка).
      Правила те же, что в server.py (validate_content): панель показывает ошибку до отправки, сервер проверяет ещё раз */
   function parseContent(doc) {
-    var list = Array.isArray(doc) ? doc : (doc && typeof doc === 'object' && Array.isArray(doc.questions) ? doc.questions : null);
-    if (!list) throw new Error('Файл не распознан: нужен список вопросов (или объект с полем "questions")');
+    var list, roundsMeta = null;
+    if (Array.isArray(doc)) list = doc;
+    else if (doc && typeof doc === 'object' && Array.isArray(doc.questions)) list = doc.questions;
+    else if (doc && typeof doc === 'object' && Array.isArray(doc.rounds)) {
+      list = []; roundsMeta = [];
+      doc.rounds.forEach(function (r, ri) {
+        var n = 'Раунд ' + (ri + 1) + ': ';
+        if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error(n + 'должен быть объектом с "title" и "questions"');
+        if (typeof r.title !== 'string' || !r.title.trim()) throw new Error(n + 'не заполнено название "title"');
+        if (!Array.isArray(r.questions) || !r.questions.length) throw new Error(n + '«' + r.title.trim() + '»: нет ни одного вопроса');
+        roundsMeta.push({ title: r.title.trim(), start: list.length, count: r.questions.length });
+        r.questions.forEach(function (x) { list.push(x); });
+      });
+      if (roundsMeta.length < 2) throw new Error('Раундов должно быть хотя бы два — иначе просто перечислите вопросы списком');
+    }
+    if (!list) throw new Error('Файл не распознан: нужен список вопросов, объект с "questions" или с "rounds"');
     if (!Array.isArray(list) || !list.length) throw new Error('В файле нет ни одного вопроса');
     for (var i = 0; i < list.length; i++) {
       var q = list[i], n = 'Вопрос ' + (i + 1) + ': ';
@@ -70,7 +85,7 @@
         settings[r[0]] = s[r[0]];
       }
     });
-    return { settings: settings, questions: list };
+    return { settings: settings, questions: list, rounds: roundsMeta || [] };
   }
 
   /* Старый формат файла questions.json проверяется мягче — он лежит в папке программы, его правят руками */

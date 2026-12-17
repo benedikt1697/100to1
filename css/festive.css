@@ -137,6 +137,7 @@ body.welcome .santa{display:flex}
 .logo{margin:0 auto .2rem;font-size:8rem;line-height:1;text-align:center;color:var(--gold2);filter:drop-shadow(0 0 1.2rem rgba(255,215,90,.45))}
 .title{margin:.4rem 0 .2rem;background:linear-gradient(135deg,var(--green) 25%,var(--lime));-webkit-background-clip:text;background-clip:text;color:transparent;font:800 3.4rem/1.1 Rubik,Arial,sans-serif;text-align:center}
 .title.md{margin-bottom:.8rem;font-size:2.6rem}
+.roundbig{margin:0;color:var(--berry);font:800 2.4rem Rubik,Arial,sans-serif;letter-spacing:.35em;text-transform:uppercase;text-shadow:0 0 1.6rem rgba(170,90,255,.5)}
 .card{padding:1rem 1.2rem;border:2px solid var(--line);border-radius:1.2rem;background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 .4rem 1.2rem rgba(0,0,0,.35)}
 .joincard{width:min(100%,26rem);margin-top:1rem;text-align:left}
 .myteam{margin-bottom:1rem}

@@ -66,8 +66,9 @@ window.L100 = (function () {
   async function loadConfig() {
     var cfg = await fetchJSON('app-config.json');
     applyConfigDefaults(cfg);
-    if (cfg.mode === 'server') return { cfg: cfg, questions: [] };   // вопросы придут с сервера после входа по ПИНу
-    return { cfg: cfg, questions: applyQuestions(cfg, await fetchJSON('questions.json'), null) };
+    if (cfg.mode === 'server') return { cfg: cfg, questions: [], rounds: [] };   // вопросы придут с сервера после входа по ПИНу
+    var parsed = L.parseContent(await fetchJSON('questions.json'));   // понимает и список, и файл с раундами
+    return { cfg: cfg, questions: applyQuestions(cfg, parsed.questions, parsed.settings), rounds: parsed.rounds };
   }
 
   /* Картинка к вопросу или к ответу — файл, загруженный ведущим вместе с вопросами */

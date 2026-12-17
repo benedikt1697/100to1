@@ -4,12 +4,12 @@
   var L = window.L100Logic, C = window.L100, D = window.L100Decor;
   var esc = C.esc, $ = function (id) { return document.getElementById(id); };
   var gate = $('gate'), app = $('app'), stage = $('stage'), teamsBox = $('teams'), dlg = $('dlg'), dlgBody = $('dlg-body');
-  var cfg, questions, sync, state = L.normalize(null), teams = [], players = [], key = '', editTeam = -1, wasUp = false;
+  var cfg, questions, sync, rounds = [], state = L.normalize(null), teams = [], players = [], key = '', editTeam = -1, wasUp = false;
   var undoStack = [];
 
   try {
     var c = await C.loadConfig();
-    cfg = c.cfg; questions = c.questions;
+    cfg = c.cfg; questions = c.questions; rounds = c.rounds || [];
   } catch (e) { return C.fatal(e.message); }
   sync = C.createSync(cfg);
   D.init();
@@ -91,6 +91,18 @@
 
   function unassigned() { return players.filter(function (p) { return !p.team_id || p.team_id > cfg.teamCount; }); }
 
+  /* Метаданные тематического раунда для индекса вопроса */
+  function roundMeta(idx) {
+    for (var i = 0; i < rounds.length; i++) {
+      var r = rounds[i];
+      if (idx >= r.start && idx < r.start + r.count) return { n: i + 1, title: r.title };
+    }
+    return null;
+  }
+  function roundStart(idx) {
+    return rounds.some(function (r) { return r.start === idx; });
+  }
+
   /* Какие вопросы ещё впереди — свёрнуто, чтобы не отодвигать таблицу команд */
   function plural(n, one, few, many) { var m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? few : many; }
   function upnextHTML() {
@@ -125,12 +137,20 @@
         (un2.length ? '<p class="note">⚠ Не распределены: ' + un2.map(function (p) { return esc(p.name); }).join(', ') + ' — пересадите, кликом по имени в таблице.</p>' : '<p class="ok">Все распределены по командам</p>') +
         '<div class="actions"><button class="btn primary" data-act="to-play">▶ К первому вопросу</button></div></div>';
     }
+    if (state.phase === 'roundintro') {
+      var mi = roundMeta(state.round) || { n: '?', title: '' };
+      return '<div class="card"><h2>🎬 У игроков заставка: Раунд ' + mi.n + ' — «' + esc(mi.title) + '»</h2>' +
+        '<p class="muted">Объявите раунд голосом и переходите к первому вопросу.</p>' +
+        '<div class="actions"><button class="btn primary" data-act="to-question">К вопросу →</button></div></div>';
+    }
     if (state.phase === 'final') {
       return '<div class="card"><h2>🏆 Игра завершена — итоги у игроков на экранах</h2><div class="actions"><button class="btn danger" data-act="reset">Сбросить и начать заново</button></div></div>';
     }
     var q = questions[state.round], answering = state.phase === 'answering';
     if (!q) return '<div class="card"><h2>Получаю вопросы…</h2></div>';
+    var m = roundMeta(state.round);
     var html = '<div class="card"><div class="phead"><span class="round">' + (answering ? 'Обсуждение · ' : 'Разбор · ') + 'вопрос ' + (state.round + 1) + ' из ' + questions.length +
+      (m ? '<span class="tag">Раунд ' + m.n + ' · ' + esc(m.title) + '</span>' : '') +
       '<span class="tag">' + (q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод') + '</span>' + (q.rare ? '<span class="tag">🔄 наоборот: очки за самое редкое</span>' : '') + '</span>' +
       (answering ? (L.isTimeUp(state, Date.now()) ? '<span class="timeup">⏰ Время вышло</span>' : C.timerHTML()) : '') + '</div>' +
       '<h2 class="q">' + esc(q.question) + '</h2>' + C.imageHTML(q.image, 'qimg');
@@ -244,6 +264,8 @@
     cleared = { round: state.round, answers: (await sync.listTeams()).map(function (t) { return t.answer; }) };
     try { sessionStorage.setItem('g100.cleared', JSON.stringify(cleared)); } catch (e) { /* хранилище недоступно */ }
     await sync.clearAnswers();
+    /* начало тематического раунда: сначала заставка у игроков, вопрос запускает ведущий */
+    if (roundStart(n)) { state.round = n; state.phase = 'roundintro'; return; }
     L.startRound(state, n, Date.now(), L.secondsFor(questions[n], cfg));
   }
 
@@ -267,8 +289,13 @@
         } else if (act === 'to-play') {
           var first = L.nextIndex(state, questions.length);
           await sync.clearAnswers();
-          if (first < 0) state.phase = 'final'; else L.startRound(state, first, Date.now(), L.secondsFor(questions[first], cfg));
+          if (first < 0) state.phase = 'final';
+          else if (roundStart(first)) { state.round = first; state.phase = 'roundintro'; }
+          else L.startRound(state, first, Date.now(), L.secondsFor(questions[first], cfg));
           label = 'первый вопрос';
+        } else if (act === 'to-question') {
+          L.startRound(state, state.round, Date.now(), L.secondsFor(questions[state.round], cfg));
+          label = 'вопрос раунда';
         } else if (act === 'show') {
           L.closeRound(state, (await sync.listTeams()).map(function (t) { return t.answer; }), questions[state.round]);
           label = 'завершение обсуждения';
