@@ -151,7 +151,7 @@
     var m = roundMeta(state.round);
     var html = '<div class="card"><div class="phead"><span class="round">' + (answering ? 'Обсуждение · ' : 'Разбор · ') + 'вопрос ' + (state.round + 1) + ' из ' + questions.length +
       (m ? '<span class="tag">Раунд ' + m.n + ' · ' + esc(m.title) + '</span>' : '') +
-      '<span class="tag">' + (q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод') + '</span>' + (q.rare ? '<span class="tag">🔄 наоборот: очки за самое редкое</span>' : '') + '</span>' +
+      '<span class="tag">' + (q.type === 'choice' ? 'выбор из вариантов' : 'свободный ввод') + '</span>' + (q.rare ? '<span class="tag raremark">🔄 НАОБОРОТ: очки за самое редкое</span>' : '') + '</span>' +
       (answering ? (L.isTimeUp(state, Date.now()) ? '<span class="timeup">⏰ Время вышло</span>' : C.timerHTML()) : '') + '</div>' +
       '<h2 class="q">' + esc(q.question) + '</h2>' + C.imageHTML(q.image, 'qimg');
     if (answering) {
