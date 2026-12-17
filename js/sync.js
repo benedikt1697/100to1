@@ -167,10 +167,12 @@ window.L100Sync = (function () {
       setTeam: function (id, fields) { return seal(fields).then(function (body) { return req('teams/t' + id + '.json', 'PATCH', body); }); },
       setPlayer: function (id, fields) { return seal(fields).then(function (body) { return req('players/' + encodeURIComponent(id) + '.json', 'PATCH', body); }); },
       clearAnswers: function () {
+        // пути вида «t1/answer»: обычный PATCH по teams.json с вложенными объектами заменяет запись команды целиком —
+        // вместе с названием. Так обновляется только поле ответа
         return req('teams.json').then(async function (map) {
-          var body = {};
-          for (var id in map || {}) if (id.charAt(0) === 't') body[id] = { answer: await sealWith(key, null) };
-          return body && Object.keys(body).length ? req('teams.json', 'PATCH', body) : null;
+          var body = {}, cell = null;
+          for (var id in map || {}) if (id.charAt(0) === 't') body[id + '/answer'] = cell || (cell = await sealWith(key, null));
+          return Object.keys(body).length ? req('teams.json', 'PATCH', body) : null;
         });
       },
       join: function (name, teamId) {

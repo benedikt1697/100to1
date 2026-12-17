@@ -6,7 +6,7 @@
 
   function initialState() {
     return {
-      phase: 'lobby',   // lobby | rules | teams | roundintro | answering | results | final
+      phase: 'lobby',   // lobby | rules | teams | roundintro | answering | results | scores | final
       round: -1,        // индекс текущего вопроса
       deadline: 0,      // epoch-ms окончания обсуждения
       answers: [],      // ответ каждой команды: choice — индекс варианта, free — текст, null — нет ответа
@@ -174,13 +174,38 @@
     return question.type === 'free' ? String(answer) : (question.answers[answer] ? question.answers[answer].text : 'Нет ответа');
   }
 
+  /* Голосование внутри команды: каждый игрок голосует за вариант, ответ команды — вариант большинства.
+     votes — [{a: индекс варианта, t: время голоса}]. При равенстве голосов побеждает вариант,
+     за который проголосовали первым. Голоса за несуществующие варианты не считаются */
+  function voteTally(votes, count) {
+    var bins = [], voted = 0;
+    (votes || []).forEach(function (v) {
+      if (!v || !Number.isInteger(v.a) || v.a < 0 || v.a >= count) return;
+      var b = bins[v.a] || (bins[v.a] = { a: v.a, n: 0, first: +v.t || 0 });
+      b.n++; voted++;
+      if ((+v.t || 0) < b.first) b.first = +v.t || 0;
+    });
+    var best = null;
+    bins.forEach(function (b) { if (!best || b.n > best.n || (b.n === best.n && b.first < best.first)) best = b; });
+    return {
+      winner: best ? best.a : null, votes: best ? best.n : 0, voted: voted,
+      tie: !!best && bins.filter(function (b) { return b.n === best.n; }).length > 1
+    };
+  }
+
+  /* Прирост очков за вопрос, который только что сыграли (экран счёта после вопроса) */
+  function lastDelta(state, questions, teamCount) {
+    var done = state.history.filter(function (r) { return r.round === state.round; })[0];
+    return done ? roundScores(done, questions[done.round]) : new Array(teamCount).fill(0);
+  }
+
   var api = {
     initialState: initialState, normalize: normalize, validateQuestions: validateQuestions, parseContent: parseContent,
     secondsFor: secondsFor,
     timeLeftMs: timeLeftMs, isTimeUp: isTimeUp,
     startRound: startRound, closeRound: closeRound, judge: judge, reveal: reveal, revealMiss: revealMiss, finishRound: finishRound,
     nextIndex: nextIndex, upcoming: upcoming,
-    roundScores: roundScores, totals: totals, answerText: answerText
+    roundScores: roundScores, totals: totals, lastDelta: lastDelta, answerText: answerText, voteTally: voteTally
   };
   root.L100Logic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

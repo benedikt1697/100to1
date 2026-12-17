@@ -35,10 +35,11 @@ window.L100Decor = (function () {
     setInterval(function () { t.textContent = PHRASES[++k % PHRASES.length]; }, 7000);
   }
 
-  /* Ёлка: h — высота в rem */
+  /* Ёлка: h — высота в rem. Настоящий размер задаёт --fk на контейнере ёлок (.forest): если до края экрана
+     полноразмерные ёлки не влезают, они уменьшаются */
   function tree(h) {
     function lamp(x, y, c, k) { return '<circle class="lamp l' + k + '" cx="' + x + '" cy="' + y + '" r="5" fill="' + c + '" style="color:' + c + '"/>'; }
-    return '<svg class="tree" style="height:' + h + 'rem;width:' + (h * 200 / 260).toFixed(2) + 'rem" viewBox="0 0 200 260" preserveAspectRatio="xMidYMax meet" aria-hidden="true">' +
+    return '<svg class="tree" style="--h:' + h + 'rem" viewBox="0 0 200 260" preserveAspectRatio="xMidYMax meet" aria-hidden="true">' +
       '<rect x="88" y="220" width="24" height="36" rx="4" fill="#6b4423"/>' +
       '<polygon points="100,98 188,220 12,220" fill="#0b6b3d"/><polygon points="100,56 166,160 34,160" fill="#0d7d47"/><polygon points="100,22 146,104 54,104" fill="#109954"/>' +
       '<polygon points="100,1 104.1,12.3 116.2,12.7 106.7,20.2 110,31.7 100,25 90,31.7 93.3,20.2 83.8,12.7 95.9,12.3" fill="#ffd166"/>' +
@@ -108,6 +109,17 @@ window.L100Decor = (function () {
       window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { garland(); resize(); }, 200); });
     },
     tree: tree, forest: forest,
+    /* Ёлки внизу не должны наползать на текст: не влезают до края экрана — уменьшаются,
+       не помещаются даже маленькими — прячутся. Вызывается после каждой перерисовки страницы игрока */
+    fit: function () {
+      var f = document.querySelector('.forest'), box = document.getElementById('app');
+      if (!f || !box) return;
+      f.hidden = false; f.style.setProperty('--fk', 1);
+      var full = parseFloat(getComputedStyle(document.documentElement).fontSize) * 14, rest = box.scrollHeight - f.offsetHeight;
+      var k = Math.max(0, Math.min(1, (box.clientHeight - rest) / full));
+      if (k < .2) { f.hidden = true; return; }
+      f.style.setProperty('--fk', k.toFixed(3));
+    },
     /* Вспышка конфетти над элементом (селектор или сам элемент) */
     pop: function (sel) {
       var el = typeof sel === 'string' ? document.querySelector(sel) : sel;

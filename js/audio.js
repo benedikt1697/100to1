@@ -1,7 +1,7 @@
 /* Звук: эффекты синтезируются кодом, музыка — файлы из app-config.json */
 window.L100Audio = (function () {
   'use strict';
-  var ctx = null, master = null, vol = .6, unlocked = false, hooks = [];
+  var ctx = null, master = null, vol = .3, unlocked = false, hooks = [];
   var el = new Audio(), tracks = [], finalSrc = '', order = [], pos = 0, current = '', mode = 'off', level = 0;
   function noop() {}
 
@@ -66,7 +66,9 @@ window.L100Audio = (function () {
       ding: function () { tone(1318.5, 0, .6, 'sine', .45); tone(2637, 0, .3, 'sine', .12); },
       win: function () { [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { tone(f, i * .085, .35, 'triangle', .4); }); tone(1318.5, .34, .7, 'sine', .3); },
       gong: function () { tone(150, 0, 1.5, 'triangle', .55, 95); hiss(0, .5, .18, 500); },
-      tick: function () { tone(880, 0, .06, 'square', .1); },
+      /* отсчёт последних секунд: last — три последние секунды, они звонче */
+      beep: function (last) { tone(last ? 1174.7 : 880, 0, last ? .09 : .06, 'square', last ? .16 : .12); },
+      count: function () { tone(987.8, 0, .07, 'sine', .18); },
       timeup: function () { tone(440, 0, .18, 'square', .18); tone(330, .2, .35, 'square', .18); },
       start: function () { hiss(0, .5, .2, 2600); tone(392, 0, .25, 'sine', .3, 784); },
       show: function () { tone(659.3, 0, .16, 'triangle', .35); tone(523.3, .16, .3, 'triangle', .35); },

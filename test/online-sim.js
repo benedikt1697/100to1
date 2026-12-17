@@ -6,7 +6,7 @@
 globalThis.window = globalThis;
 const L = require('../js/logic.js');
 require('../js/sync.js');
-const questions = require('../questions.json');
+const questions = L.parseContent(require('../questions.json')).questions;
 
 const url = process.argv[2], secret = process.argv[3], isFire = url === 'firebase';
 if (!url || !secret || (isFire ? false : url.indexOf('http') !== 0)) { console.error('Usage: node test\\online-sim.js <Project URL> <publishable key> | firebase <ПИН>'); process.exit(2); }
@@ -66,16 +66,19 @@ function check(ok, msg) { checks++; if (!ok) { fails++; console.log('ПРОВА�
   for (const r of [0, 1, 2]) {
     const q = questions[r];
     await S.clearAnswers();
+    if (r === 0) check((await S.listTeams())[0].name === 'Снежные барсы', 'очистка ответов не стирает названия команд');
     L.startRound(state, r, Date.now(), 30);
     await S.setGame(state);
     polling = true;
     const pollers = players.map(pollLoop);
     await sleep(1500);
-    // вся двадцатка жмёт ответ одновременно — в команде побеждает последний
-    const answerOf = (i) => (q.type === 'choice' ? i % 3 : (i % 2 ? 'Здоровье' : 'Деньги'));
-    await Promise.all(players.map((p, i) => S.setTeam(p.team, { answer: answerOf(i) })));
-    const teams = await S.listTeams();
-    check(teams.length === TEAMS && teams.every((t) => players.some((p, i) => p.team === t.id && answerOf(i) === t.answer)), 'раунд ' + (r + 1) + ': ответы команд не искажены');
+    // вся двадцатка голосует одновременно — ответ каждой команды определяет большинство её голосов
+    const cast = players.map((p, i) => ({ id: p.id, vote: { r: r, a: i % 3, t: Date.now() - (NAMES.length - i) } }));
+    await Promise.all(cast.map((c) => S.setPlayer(c.id, { vote: c.vote })));
+    const voted = await S.listPlayers();
+    check(voted.length === NAMES.length && cast.every((c) => { const got = voted.find((p) => p.id === c.id); return got && JSON.stringify(got.vote) === JSON.stringify(c.vote); }), 'раунд ' + (r + 1) + ': голоса игроков не искажены');
+    const answers = Array.from({ length: TEAMS }, (_, t) => L.voteTally(voted.filter((p) => p.team_id === t + 1).map((p) => p.vote), q.answers.length).winner);
+    check(answers.every((a) => a != null && a >= 0 && a < q.answers.length), 'раунд ' + (r + 1) + ': у каждой команды есть ответ по большинству');
     await sleep(1500);
     polling = false;
     await Promise.all(pollers);
@@ -83,7 +86,7 @@ function check(ok, msg) { checks++; if (!ok) { fails++; console.log('ПРОВА�
     const seen = await S.listPlayers();
     check(seen.every((p) => Date.now() - Date.parse(p.last_seen) < 5000), 'раунд ' + (r + 1) + ': все игроки на связи');
     // ведущий закрывает обсуждение и открывает строки; после каждого действия двадцатка перечитывает
-    L.closeRound(state, (await S.listTeams()).map((t) => t.answer), q);
+    L.closeRound(state, answers, q);
     await S.setGame(state);
     if (q.type === 'free') { state.credits = state.answers.map((a, i) => (i % 2 ? 0 : -1)); await S.setGame(state); }
     for (let k = 0; k < q.answers.length; k += 2) {

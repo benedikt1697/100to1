@@ -31,7 +31,7 @@ body.welcome .santa{display:flex}
 .santa .bubble::after{content:"";position:absolute;left:-.5rem;bottom:.3rem;border:.5rem solid transparent;border-right-color:#fff;border-left:0}
 .fx{position:fixed;inset:0;z-index:6;pointer-events:none}
 .forest{position:relative;z-index:0;display:flex;flex:none;align-items:flex-end;justify-content:space-between;gap:.5rem;margin-top:.6rem;padding:0 1rem;overflow:hidden;pointer-events:none}
-.tree{display:block;flex:none;filter:drop-shadow(0 .4rem .8rem rgba(0,0,0,.45))}
+.tree{display:block;flex:none;height:calc(var(--h) * var(--fk,1));width:calc(var(--h) * var(--fk,1) * .7692);filter:drop-shadow(0 .4rem .8rem rgba(0,0,0,.45))}
 .tree .lamp{filter:drop-shadow(0 0 .3rem currentColor);animation:blink 2.2s ease-in-out infinite}
 .tree .l1{animation-delay:-.7s}.tree .l2{animation-delay:-1.4s}
 .finalrow{display:flex;align-items:flex-end;justify-content:center;gap:1.5rem;width:100%}
@@ -48,7 +48,8 @@ body.welcome .santa{display:flex}
 /* Экран занимает ровно окно: без полосы прокрутки от округления размеров */
 .screen{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;padding:3.4rem 2rem 1rem;overflow:hidden auto}
 .screen.on{display:flex}
-.wrap{flex:1;display:flex;flex-direction:column;min-height:0;width:min(100%,90rem);margin:0 auto}
+/* содержимому не даём сжиматься в высоту: не влезает — экран прокручивается, а карточки не наползают на ёлки */
+.wrap{flex:1 0 auto;display:flex;flex-direction:column;min-height:0;width:min(100%,90rem);margin:0 auto}
 .wrap.center{align-items:center;justify-content:center;text-align:center}
 .top{display:flex;align-items:center;gap:1rem}
 .grow{flex:1}
@@ -92,13 +93,20 @@ body.welcome .santa{display:flex}
 
 /* ---------- варианты ответа ---------- */
 .choices{display:flex;flex:1;flex-direction:column;justify-content:space-evenly;gap:.6rem;min-height:0}
-.choice{display:flex;align-items:center;gap:1rem;padding:.8rem 1.1rem;border:2px solid transparent;border-radius:1rem;background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--text);font:1.2rem/1.2 Arial,"Segoe UI",sans-serif;text-align:left;cursor:pointer;box-shadow:0 .3rem .9rem rgba(0,0,0,.35);transition:transform .15s,border-color .15s,box-shadow .15s}
+.choice{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;padding:.8rem 1.1rem;border:2px solid transparent;border-radius:1rem;background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--text);font:1.2rem/1.2 Arial,"Segoe UI",sans-serif;text-align:left;cursor:pointer;box-shadow:0 .3rem .9rem rgba(0,0,0,.35);transition:transform .15s,border-color .15s,box-shadow .15s}
 .choice:hover:not(:disabled){transform:translateY(-2px);border-color:var(--line)}
+/* вариант, который сейчас даст команде ответ (большинство голосов), — с фиолетовой каймой */
+.choice.lead{border-color:var(--berry);box-shadow:0 0 0 .2rem rgba(170,90,255,.16),0 0 1.4rem rgba(170,90,255,.4)}
 .choice.on{border-color:var(--green2);box-shadow:0 0 0 .2rem rgba(53,240,143,.18),0 0 1.6rem rgba(53,240,143,.45)}
 .choice:disabled{cursor:default}
+.choice .ctext{flex:1;min-width:9rem}
+/* кто из команды выбрал вариант — видно всей команде */
+.choice .voters{flex:none;max-width:60%;margin-left:auto;font-size:.95rem;line-height:1.25;color:var(--muted);text-align:right}
+.choice .voters b{color:var(--green2)}
+.hint.tie{color:var(--gold2)}
 .num{display:flex;flex:none;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:50%;background:linear-gradient(135deg,var(--purple) 45%,var(--berry));box-shadow:0 .15rem .4rem rgba(0,0,0,.4);color:#fff;font:700 1.05rem Rubik,Arial,sans-serif}
 .lines .line:nth-child(even) .num{background:linear-gradient(135deg,var(--green) 40%,var(--lime));color:#04240f}
-.choice .tick{margin-left:auto;color:var(--green2);font-weight:700}
+.choice .tick{margin-left:.2rem;color:var(--green2);font-weight:700}
 
 /* ---------- команды, строки, счёт ---------- */
 .tcards{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:.7rem}
@@ -228,3 +236,28 @@ table.teams{width:100%;border-spacing:0;border:2px solid var(--line);border-radi
 .rule{margin:0 0 .6rem;font-size:1.2rem;line-height:1.35}
 .rule:last-child{margin-bottom:0}
 .naming{margin:.2rem 0 .7rem;font-size:1.25rem;color:var(--green2)}
+/* подтверждение названия команды вместо пустого поля; карточки в столбце не прилипают друг к другу */
+.named{margin:.2rem 0 .7rem;font-size:1.25rem;color:var(--green2)}
+.card+.card{margin-top:1rem}
+.sub{margin:0 0 .6rem}
+
+/* ---------- таблица счёта после вопроса: было · за вопрос · стало ---------- */
+.bscore{display:flex;flex-direction:column;gap:.6rem;width:min(100%,62rem);margin-top:.6rem}
+.brow{display:flex;align-items:center;gap:1rem;padding:.7rem 1.3rem;border:2px solid var(--line);border-radius:1rem;background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 .3rem .9rem rgba(0,0,0,.3)}
+.brow .place{flex:none;width:1.8rem;color:var(--gold2);font:800 1.5rem Rubik,Arial,sans-serif}
+.brow .bname{flex:1;min-width:0;overflow:hidden;font:700 1.5rem/1.2 Rubik,Arial,sans-serif;text-align:left;white-space:nowrap;text-overflow:ellipsis}
+.brow .bold,.brow .bplus,.brow .bnew{flex:none;width:6.5rem;font-variant-numeric:tabular-nums}
+.brow .bold{color:var(--muted);font:800 1.8rem Rubik,Arial,sans-serif;text-align:right}
+.brow .bplus{color:var(--green2);font:800 1.6rem Rubik,Arial,sans-serif;text-align:center;opacity:0;transform:scale(.6);transition:opacity .3s,transform .3s}
+.brow .bplus.show{opacity:1;transform:none}
+.brow .bplus.zero{color:var(--muted)}
+.brow .bnew{color:var(--gold2);font:800 2.6rem/1 Rubik,Arial,sans-serif;text-align:right}
+.brow.lead{border-color:transparent;background:linear-gradient(135deg,var(--purple) 45%,var(--berry));box-shadow:0 0 1.2rem rgba(170,90,255,.4)}
+.brow.lead .bname,.brow.lead .bnew{color:#fff}
+.brow.mine{outline:2px solid var(--gold);outline-offset:2px}
+.bcap{padding:0 1.3rem;border:0;background:none;box-shadow:none}
+.bcap .bold,.bcap .bplus,.bcap .bnew{font:400 1rem Arial,"Segoe UI",sans-serif;color:var(--muted);opacity:1;transform:none}
+@media (max-width:640px){.brow{gap:.4rem;padding:.6rem .8rem}.brow .bold,.brow .bplus,.brow .bnew{width:4.2rem}.brow .bname{font-size:1.1rem}.brow .bold{font-size:1.3rem}.brow .bplus{font-size:1.2rem}.brow .bnew{font-size:2rem}}
+
+/* невысокие экраны (ноутбуки): эмблема над заголовком меньше, чтобы правила и карточка команды влезли целиком */
+@media (max-height:900px){.wrap.center .logo{font-size:5.5rem}}

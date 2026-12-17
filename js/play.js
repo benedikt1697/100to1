@@ -5,8 +5,8 @@
   var esc = C.esc, app = document.getElementById('app'), hint = document.getElementById('soundhint');
   var cfg, questions, sync, rounds = [], me = null;
   var state = L.normalize(null), teams = [], players = [], prev = null, key = '';
-  var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1;
-  var wasUp = false, tickSec = -1, tickN = 0, teamsDirty = true, playersDirty = true;
+  var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1, editingName = false;
+  var wasUp = false, tickSec = -1, tickN = 0, teamsDirty = true, playersDirty = true, scoredRound = -2;
   var freshLines = [], freshCards = [], freshMiss = false;
   var contentVersion = -1;   // номер версии вопросов, которую страница уже получила
 
@@ -27,7 +27,8 @@
   }
   A.setPlaylist(cfg.music, cfg.finalMusic);
   D.init();
-  try { A.setVolume((localStorage.getItem('g100.vol') || 60) / 100); } catch (e) { A.setVolume(.6); }
+  /* Громкость по умолчанию — треть; кто уже заходил, тоже начинает с неё (ключ хранения новый) */
+  try { A.setVolume((localStorage.getItem('g100.vol.v2') || 30) / 100); } catch (e) { A.setVolume(.3); }
 
   /* Браузер даёт звук только после первого клика — подсказываем, если его ещё не было */
   setTimeout(function () { hint.hidden = A.unlocked() || !cfg.music.length; }, 1500);
@@ -79,7 +80,8 @@
     if (refreshing || sync.locked()) return;
     refreshing = true;
     try {
-      var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || !me || !me.team;
+      /* во время обсуждения список игроков нужен тоже: рядом с вариантами видны голоса соседей по команде */
+      var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || state.phase === 'answering' || !me || !me.team;
       var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, withPlayers && playersDirty ? sync.listPlayers() : null]);
       state = L.normalize(r[0]);
       await loadContent();
@@ -121,7 +123,10 @@
       else if (state.phase === 'results') A.sfx.show();
       else if (state.phase === 'final') { A.sfx.fanfare(); D.celebrate(); }
       if (state.phase !== 'final') D.calm();
+      if (state.phase !== 'scores') scoredRound = -2;   // возврат к таблице очков того же вопроса снова её оживит
     }
+    // после вопроса у игроков большая таблица очков: строки оживают один раз за показ
+    if (state.phase === 'scores' && scoredRound !== state.round) { scoredRound = state.round; scoreAnim(); }
     if (prev && state.phase === 'results') {
       var q = questions[state.round];
       freshLines.forEach(function (k) {
@@ -141,10 +146,15 @@
     // вопросы ещё не получены с сервера — раунд рисовать нечем, перерисуем, когда придут
     if (me && me.team && (state.phase === 'answering' || state.phase === 'results' || state.phase === 'roundintro') && !questions[state.round]) return;
     var names = C.teamNames(cfg, teams), now = Date.now(), up = L.isTimeUp(state, now);
-    var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || !me || !me.team;
+    var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || state.phase === 'answering' || !me || !me.team;
+    // голоса своей команды входят в ключ: чужой голос рядом с вариантом должен появиться без ожидания иного повода
+    var votes = me && me.team && state.phase === 'answering' ? players.filter(function (p) { return p.team_id === me.team; }).map(function (p) {
+      return p.id + (p.vote ? ':' + p.vote.r + '.' + p.vote.a : '');
+    }).sort().join(',') : '';
     var k = me
-      ? [JSON.stringify(state), JSON.stringify(myTeam()), names.join('|'), up ? 'up' : '', me.team, editingRound, freshLines.join(), freshCards.join(), freshMiss,
-         withPlayers ? players.map(function (p) { return p.id + ':' + p.team_id + ':' + (C.isOnline(p, now) ? 1 : 0); }).join(',') : ''].join('|')
+      ? [JSON.stringify(state), JSON.stringify(myTeam()), names.join('|'), up ? 'up' : '', me.team, editingRound, editingName, freshLines.join(), freshCards.join(), freshMiss, votes,
+         // список отсортирован по времени захода и меняет порядок при каждом «я на связи» — сортируем, чтобы страница не перерисовывалась без причины
+         withPlayers ? players.map(function (p) { return p.id + ':' + p.team_id + ':' + (C.isOnline(p, now) ? 1 : 0); }).sort().join(',') : ''].join('|')
       : ['join', names.join('|'), joinErr, state.music].join('|');
     if (!force && k === key) return;
     key = k;
@@ -152,8 +162,10 @@
     app.innerHTML = !me ? viewJoin() : !me.team ? viewWaiting() : state.phase === 'lobby' ? viewLobby(names)
       : state.phase === 'rules' ? viewRules(names) : state.phase === 'teams' ? viewTeams(names)
       : state.phase === 'roundintro' ? viewIntro()
-      : state.phase === 'answering' ? viewAnswering(names) : state.phase === 'results' ? viewResults(names) : viewFinal(names);
+      : state.phase === 'answering' ? viewAnswering(names) : state.phase === 'results' ? viewResults(names)
+      : state.phase === 'scores' ? viewScores(names) : viewFinal(names);
     bind();
+    D.fit();   // ёлки внизу уменьшаются, если им не хватает места до края экрана
     freshLines.forEach(function (k) { D.pop('.line[data-k="' + k + '"]'); });
     if (freshMiss) { var card = app.querySelector('.tcard[data-team="' + (me.team - 1) + '"]'); if (card) card.classList.add('shake'); }
   }
@@ -198,11 +210,8 @@
 
   function viewLobby(names) {
     var now = Date.now();
-    return lobbyTop + '<div class="wrap">' + emblem + '<h1 class="title md">' + esc(cfg.title) + '</h1>' +
-      '<div class="card myteam"><div class="mebar"><span class="meteam">' + C.icon(cfg, me.team - 1) + ' Вы в команде «' + esc(names[me.team - 1]) + '»</span><span class="muted">' + esc(me.name) + '</span></div>' +
-      '<form id="rename" class="rowform"><input name="name" maxlength="30" autocomplete="off" placeholder="Придумайте название команды"><button class="btn">Сохранить</button></form>' +
-      '<p class="waiting">Ждём начала игры — оставьте вкладку открытой</p></div>' +
-      lobbyCards(names, now) + '</div>' + D.forest();
+    return lobbyTop + '<div class="wrap">' + emblem + '<h1 class="title md">' + esc(cfg.title) + '</h1>' + myTeamCard(names) +
+      '<p class="waiting">Ждём начала игры — оставьте вкладку открытой</p>' + lobbyCards(names, now) + '</div>' + D.forest();
   }
 
   /* Карточки команд с составом — общий кусок лобби и экрана «Составы» */
@@ -215,15 +224,26 @@
     }).join('') + '</div>';
   }
 
+  /* Название команды: пока не придумали — форма, после сохранения — подтверждение вместо пустого поля,
+     чтобы было видно, что название принято */
+  function namingHTML(names) {
+    var i = me.team - 1, custom = names[i] !== C.defaultTeamName(i) && names[i] !== (cfg.teamNames || [])[i];
+    if (custom && !editingName) return '<p class="named">✅ Название принято: <b>«' + esc(names[i]) + '»</b></p><button class="btn" id="rename-edit">✎ Изменить название</button>';
+    return '<p class="naming">🎄 <b>' + (custom ? 'Новое название команды' : 'Придумайте название команды!') + '</b></p>' +
+      '<form id="rename" class="rowform"><input name="name" maxlength="30" autocomplete="off" placeholder="Название команды"><button class="btn">Сохранить</button></form>';
+  }
+  function myTeamCard(names) {
+    return '<div class="card myteam"><div class="mebar"><span class="meteam">' + C.icon(cfg, me.team - 1) + ' Вы в команде «' + esc(names[me.team - 1]) + '»</span><span class="muted">' + esc(me.name) + '</span></div>' +
+      namingHTML(names) + '</div>';
+  }
+
   function viewRules(names) {
     return lobbyTop + '<div class="wrap center">' + emblem + '<h1 class="title md">Правила игры</h1>' +
-      '<div class="card rules"><p class="rule">Мы спросили 100 человек — на табло их самые популярные ответы.</p>' +
-      '<p class="rule">Каждой команде — один ответ на вопрос: выбирайте вариант из списка или пишите свой, его зачтёт ведущий.</p>' +
-      '<p class="rule">Очки = популярность ответа: самый популярный приносит больше всего очков, редкий — меньше всего. В вопросах «наоборот» всё зеркально: очки за самое редкое!</p>' +
+      '<div class="card rules"><p class="rule">На табло — самые популярные у россиян ответы по данным поиска. Чем популярнее ответ, тем больше за него очков.</p>' +
+      '<p class="rule">Каждый игрок голосует за один из вариантов. Ответ команды — тот, за который проголосовало большинство.</p>' +
+      '<p class="rule">Обычно выигрывает самый популярный ответ. В вопросах с пометкой «Наоборот» — самый непопулярный: там очки достаются за редкость.</p>' +
       '<p class="rule">Победитель — по сумме очков за все раунды.</p></div>' +
-      '<div class="card myteam"><div class="mebar"><span class="meteam">' + C.icon(cfg, me.team - 1) + ' Вы в команде «' + esc(names[me.team - 1]) + '»</span><span class="muted">' + esc(me.name) + '</span></div>' +
-      '<p class="naming">🎄 <b>Придумайте название команды!</b></p>' +
-      '<form id="rename" class="rowform"><input name="name" maxlength="30" autocomplete="off" placeholder="Название команды"><button class="btn">Сохранить</button></form></div>' +
+      myTeamCard(names) +
       '<p class="waiting">Ждём ведущего — оставьте вкладку открытой</p></div>' + D.forest();
   }
 
@@ -247,12 +267,27 @@
       (q.rare ? '<p class="rare">🔄 Наоборот! Очки — за самый <b>редкий</b> ответ</p>' : '');
     var side = '';
     if (q.type === 'choice') {
+      // голосование: рядом с каждым вариантом вся команда видит, кто его выбрал; ответ команды — вариант большинства.
+      // cur задан, только если ведущий вписал ответ за команду вручную — тогда он важнее голосов
+      var voted = function (p) { return p.vote && p.vote.r === state.round && Number.isInteger(p.vote.a); };
+      var mates = players.filter(function (p) { return p.team_id === me.team; });
+      var mine = players.filter(function (p) { return p.id === me.id; })[0];
+      var myVote = mine && voted(mine) ? mine.vote.a : null;
+      var tally = L.voteTally(mates.filter(voted).map(function (p) { return p.vote; }), q.answers.length);
+      var forced = cur != null && q.answers[cur] != null, answerText = q.answers[forced ? cur : tally.winner];
       side += '<div class="choices">' + q.answers.map(function (a, i) {
-        var on = cur != null && +cur === i;
-        return '<button class="choice' + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span>' + esc(a.text) + '</span>' + (on ? '<span class="tick">✓</span>' : '') + '</button>';
+        var on = myVote === i, who = mates.filter(function (p) { return voted(p) && p.vote.a === i; });
+        return '<button class="choice' + (!forced && tally.winner === i ? ' lead' : '') + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span class="ctext">' + esc(a.text) + '</span>' +
+          (who.length ? '<span class="voters">' + who.map(function (p) { return p.id === me.id ? '<b>' + esc(p.name) + '</b>' : esc(p.name); }).join(', ') + '</span>' : '') +
+          (on ? '<span class="tick">✓</span>' : '') + '</button>';
       }).join('') + '</div>';
-      side += locked ? (cur == null ? '<p class="hint">Ваша команда не успела ответить</p>' : '')
-        : (cur != null ? '<p class="hint ok">✓ Ответ принят — можно изменить до конца времени</p>' : '<p class="hint">Выберите один вариант на команду</p>');
+      var lead = answerText ? '«' + esc(answerText.text) + '»' : '';
+      side += locked ? (answerText ? '<p class="hint">⏰ Время вышло. Ответ команды: <b>' + lead + '</b></p>' : '<p class="hint">⏰ Время вышло — команда не успела выбрать ответ</p>')
+        : forced ? '<p class="hint">Ответ команды вписан ведущим: <b>' + lead + '</b></p>'
+        : tally.tie ? '<p class="hint tie">⚡ Голоса разделились! Сейчас засчитается <b>' + lead + '</b> — этот вариант выбрали первым. Ваш голос может всё решить</p>'
+        : !answerText ? '<p class="hint">Выберите один вариант — ответ команды определится по большинству голосов</p>'
+        : '<p class="hint' + (myVote != null ? ' ok' : '') + '">' + (myVote != null ? '✓ Ваш голос принят. ' : '') + 'Ответ команды: <b>' + lead + '</b> (' + tally.votes + ' из ' + mates.length + ')' +
+          (myVote != null ? ' — можно изменить до конца времени' : ' — вы ещё не голосовали') + '</p>';
     } else if (cur && editingRound !== state.round) {
       side += '<p class="accepted">✅ Ответ принят: <b>«' + esc(cur) + '»</b></p>' + (locked ? '' : '<button class="btn" id="edit">Изменить ответ</button>');
     } else {
@@ -274,6 +309,45 @@
       C.scoreHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1);
   }
 
+  /* После вопроса — большая таблица очков: сколько было, сколько прибавилось за вопрос, сколько стало */
+  function viewScores(names) {
+    var tot = L.totals(state, questions, names.length), delta = L.lastDelta(state, questions, names.length), m = roundMeta(state.round);
+    var order = names.map(function (_, i) { return i; }).sort(function (a, b) { return tot[b] - tot[a] || a - b; });
+    var cols = function (a, b, c, zero) { return '<span class="bold">' + a + '</span><span class="bplus show' + (zero ? ' zero' : '') + '">' + b + '</span><span class="bnew">' + c + '</span>'; };
+    return '<div class="wrap center">' + (m ? '<p class="roundbig">Раунд ' + m.n + '</p>' : '') + '<h1 class="title md">Счёт после вопроса ' + (state.round + 1) + '</h1>' +
+      (m ? '<p class="sub muted">' + esc(m.title) + '</p>' : '') +
+      '<div class="bscore"><div class="brow bcap"><span class="place"></span><span></span><span class="bname"></span>' + cols('было', 'за вопрос', 'стало') + '</div>' +
+      order.map(function (i, place) {
+        return '<div class="brow' + (place === 0 && tot[i] > 0 ? ' lead' : '') + (i === me.team - 1 ? ' mine' : '') + '" data-team="' + i + '" data-old="' + (tot[i] - delta[i]) + '"><span class="place">' + (place + 1) + '</span><span>' + C.icon(cfg, i) + '</span>' +
+          '<span class="bname">' + esc(names[i]) + '</span>' + cols(tot[i] - delta[i], '+' + delta[i], tot[i], !delta[i]) + '</div>';
+      }).join('') + '</div></div>';
+  }
+
+  /* Строки таблицы оживают снизу вверх, от последнего места к первому: появляется «+N», и счётчик дорастает
+     от старых очков к новым */
+  function scoreAnim() {
+    var names = C.teamNames(cfg, teams), delta = L.lastDelta(state, questions, names.length);
+    Array.prototype.slice.call(app.querySelectorAll('.brow:not(.bcap)')).reverse().forEach(function (r, k) {
+      var i = +r.dataset.team, from = +r.dataset.old, num = r.querySelector('.bnew');
+      r.querySelector('.bplus').classList.remove('show');
+      num.textContent = from;
+      setTimeout(function () {
+        if (!r.isConnected) return;
+        r.querySelector('.bplus').classList.add('show');
+        if (!delta[i]) return;
+        A.sfx[i === me.team - 1 ? 'win' : 'count']();
+        if (i === me.team - 1) D.pop(r.querySelector('.bplus'));
+        var t0 = performance.now();
+        (function step(now) {
+          if (!r.isConnected) return;
+          var p = Math.min(1, (now - t0) / 700);
+          num.textContent = from + Math.round(delta[i] * p);
+          if (p < 1) requestAnimationFrame(step);
+        })(t0);
+      }, 600 + k * 450);
+    });
+  }
+
   function viewFinal(names) {
     return '<div class="wrap center">' + emblem + '<h1 class="title">Итоги игры</h1>' +
       '<div class="finalrow">' + D.tree(15) + C.podiumHTML(L.totals(state, questions, names.length), names, cfg, me.team - 1) + D.tree(15) + '</div></div>';
@@ -284,7 +358,7 @@
     var vol = document.getElementById('vol');
     if (vol) vol.oninput = function () {
       A.setVolume(this.value / 100);
-      try { localStorage.setItem('g100.vol', this.value); } catch (e) { /* хранилище недоступно — громкость не запомнится */ }
+      try { localStorage.setItem('g100.vol.v2', this.value); } catch (e) { /* хранилище недоступно — громкость не запомнится */ }
       this.parentNode.firstChild.nodeValue = this.value === '0' ? '🔇' : '🔊';
     };
     var join = document.getElementById('join');
@@ -319,13 +393,15 @@
       sync.setPlayerId(''); memeHide();
       key = ''; draw();
     };
+    var renEdit = document.getElementById('rename-edit');
+    if (renEdit) renEdit.onclick = function () { editingName = true; nameDraft = ''; key = ''; draw(); };
     var ren = document.getElementById('rename');
     if (ren) {
       ren.elements.name.value = nameDraft;
       ren.elements.name.oninput = function () { nameDraft = this.value; };
       ren.onsubmit = async function (e) {
         e.preventDefault();
-        try { await sync.setTeam(me.team, { name: nameDraft.trim().slice(0, 30) || C.defaultTeamName(me.team - 1) }); nameDraft = ''; bump(); await refresh(); } catch (err) { fail(err); }
+        try { await sync.setTeam(me.team, { name: nameDraft.trim().slice(0, 30) || C.defaultTeamName(me.team - 1) }); nameDraft = ''; editingName = false; bump(); await refresh(); } catch (err) { fail(err); }
       };
     }
     var edit = document.getElementById('edit');
@@ -341,10 +417,14 @@
         try { await sync.setTeam(me.team, { answer: v }); editingRound = -1; freeDraft = ''; bump(); await refresh(); } catch (err) { fail(err); }
       };
     }
+    // голос: свой выбор показываем сразу, не дожидаясь ответа базы; соседям по команде он придёт со следующим опросом
     Array.prototype.forEach.call(app.querySelectorAll('.choice'), function (b) {
       b.onclick = async function () {
-        Array.prototype.forEach.call(app.querySelectorAll('.choice'), function (x) { x.classList.toggle('on', x === b); });
-        try { await sync.setTeam(me.team, { answer: +b.dataset.a }); bump(); await refresh(); } catch (err) { fail(err); }
+        var vote = { r: state.round, a: +b.dataset.a, t: Date.now() }, own = players.filter(function (p) { return p.id === me.id; })[0];
+        if (own) own.vote = vote; else players.push({ id: me.id, name: me.name, team_id: me.team, vote: vote });
+        key = ''; draw();
+        try { await sync.setPlayer(me.id, { vote: vote }); } catch (err) { fail(err); }
+        playersDirty = true; await refresh();
       };
     });
   }
@@ -353,7 +433,8 @@
     var now = Date.now();
     if (state.phase !== 'answering' || !questions[state.round]) { wasUp = false; return; }
     var left = C.drawTimer(state, L.secondsFor(questions[state.round], cfg)), up = left <= 0;
-    if (!up && left <= 5000 && Math.ceil(left / 1000) !== tickSec) { tickSec = Math.ceil(left / 1000); A.sfx.tick(); }
+    // последние десять секунд — отсчёт пиканием: негромко, а на последних трёх — звонче
+    if (!up && left <= 10000 && Math.ceil(left / 1000) !== tickSec) { tickSec = Math.ceil(left / 1000); A.sfx.beep(tickSec <= 3); }
     if (up !== wasUp) { wasUp = up; if (up) A.sfx.timeup(); key = ''; draw(); }
   }
 
@@ -371,4 +452,8 @@
   setInterval(heartbeat, 15000);
   setInterval(function () { if (state.phase === 'final') D.firework(); }, 2400);
   C.onWake(function () { heartbeat(); bump(); return refresh(); });
+  // высота экрана или шрифт заголовка изменились — ёлки внизу подгоняются заново
+  var fitTimer;
+  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(function () { D.fit(); }, 150); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { D.fit(); });
 })();

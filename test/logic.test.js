@@ -142,4 +142,21 @@ assert.throws(function () {
 assert.deepStrictEqual(L.totals({ history: [{ round: 0, answers: [1], credits: [1], revealed: [1] }], phase: 'lobby' }, [], 2), [0, 0]);
 assert.strictEqual(L.answerText(1, undefined), 'Нет ответа');
 
+// голосование в команде: побеждает вариант большинства, при равенстве — тот, что выбрали первым
+var v = function (a, t) { return { a: a, t: t }; };
+assert.deepStrictEqual(L.voteTally([v(1, 30), v(0, 10), v(1, 50), v(2, 5)], 3), { winner: 1, votes: 2, voted: 4, tie: false });
+assert.deepStrictEqual(L.voteTally([v(1, 30), v(0, 10)], 3), { winner: 0, votes: 1, voted: 2, tie: true });
+assert.deepStrictEqual(L.voteTally([], 3), { winner: null, votes: 0, voted: 0, tie: false });
+assert.strictEqual(L.voteTally([v(7, 1), 'x', null], 3).voted, 0, 'голоса за несуществующие варианты не считаются');
+
+// после вопроса — таблица счёта: прирост за только что сыгранный вопрос, сумма — за всю игру
+s = L.normalize(null);
+L.startRound(s, 0, 0, 30);
+L.closeRound(s, [1, null, 0], questions[0]); L.reveal(s, 1);
+L.finishRound(s); s.phase = 'scores';
+assert.deepStrictEqual(L.lastDelta(s, questions, 3), [2, 0, 0]);
+assert.strictEqual(L.totals(s, questions, 3).join(), '2,0,0', 'в фазе scores сыгранный вопрос уже в истории и считается один раз');
+L.startRound(s, 1, 100000, 30);
+assert.deepStrictEqual(L.lastDelta(s, questions, 3), [0, 0, 0], 'во время следующего вопроса прироста нет');
+
 console.log('OK: logic tests passed');

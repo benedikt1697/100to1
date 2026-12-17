@@ -143,6 +143,13 @@
         '<p class="muted">Объявите раунд голосом и переходите к первому вопросу.</p>' +
         '<div class="actions"><button class="btn primary" data-act="to-question">К вопросу →</button></div></div>';
     }
+    if (state.phase === 'scores') {
+      var nx = L.nextIndex(state, questions.length), mr = nx < 0 ? null : roundMeta(nx);
+      return '<div class="card"><h2>📋 У игроков — таблица очков после вопроса ' + (state.round + 1) + '</h2>' +
+        '<p class="muted">Было · за вопрос · стало. Прокомментируйте счёт и ведите дальше.</p>' +
+        '<div class="actions">' + (nx < 0 ? '<button class="btn primary" data-act="proceed">🏆 Показать итоги</button>'
+          : '<button class="btn primary" data-act="proceed">' + (roundStart(nx) && mr ? '🎬 Объявить раунд ' + mr.n + ': «' + esc(mr.title) + '» →' : '▶ Следующий вопрос →') + '</button>') + '</div></div>';
+    }
     if (state.phase === 'final') {
       return '<div class="card"><h2>🏆 Игра завершена — итоги у игроков на экранах</h2><div class="actions"><button class="btn danger" data-act="reset">Сбросить и начать заново</button></div></div>';
     }
@@ -157,7 +164,7 @@
     if (answering) {
       if (q.type === 'choice') html += '<ol class="options small">' + q.answers.map(function (a) { return '<li>' + esc(a.text) + '</li>'; }).join('') + '</ol>';
       html += '<div class="actions"><button class="btn primary" data-act="show">Завершить обсуждение</button><button class="btn" data-act="skip">Пропустить вопрос</button></div>' +
-        '<p class="muted">Кто ответил — в таблице ниже; там же можно вписать ответ за команду. По окончании времени обсуждение закроется само.</p>';
+        '<p class="muted">Кто за что голосует — в таблице ниже: ответ команды — вариант большинства, при равенстве голосов засчитывается тот, что выбрали первым. Там же можно вписать ответ за команду. По окончании времени обсуждение закроется само.</p>';
     } else {
       var allLines = state.revealed.length >= q.answers.length;
       html += q.answers.map(function (a, k) {
@@ -170,9 +177,8 @@
         var c = state.credits[i];
         if (!(Number.isInteger(c) && state.revealed.indexOf(c) >= 0) && state.misses.indexOf(i) < 0) hiddenTeams.push(names[i] + ' («' + esc(L.answerText(state.answers[i], q)) + '»)');
       }
-      var last = L.nextIndex(state, questions.length) < 0;
       html += '<div class="actions">' + (!allLines || hiddenTeams.length ? '<button class="btn" data-act="reveal-all">⚡ Открыть всё</button>' : '') +
-        (last ? '<button class="btn primary" data-act="next">🏆 Показать итоги</button>' : '<button class="btn primary" data-act="next">Следующий вопрос →</button>') + '</div>';
+        '<button class="btn primary" data-act="next">📋 Счёт после вопроса →</button></div>';
       if (q.type === 'free' && state.credits.some(function (x) { return x == null; })) {
         html += '<p class="note">Свободный ввод: сначала в таблице ниже свяжите ответы команд со строками (цифра строки или «мимо»). Потом открывайте строки — угадавшие команды откроются сами. Неугадавшие открываются кнопкой «👁 открыть» в таблице.</p>';
       } else if (hiddenTeams.length) {
@@ -198,9 +204,8 @@
       return '<span class="mem link' + (C.isOnline(p, now) ? '' : ' off') + '" data-player="' + p.id + '" title="Пересадить">' + esc(p.name) + '</span>';
     }).join('') || '<span class="muted">никого</span>';
     var ans = '', judge = '';
-    if (state.phase === 'answering') {
-      ans = row && row.answer != null && row.answer !== '' ? '<span class="ok">✓ ответил</span>' : '<span class="muted">—</span>';
-    } else if (state.phase === 'results') {
+    if (state.phase === 'answering') ans = voteCell(i);
+    else if (state.phase === 'results') {
       var q = questions[state.round], c = state.credits[i];
       var hit = Number.isInteger(c) && state.revealed.indexOf(c) >= 0, opened = hit || state.misses.indexOf(i) >= 0;
       ans = '<b>' + esc(L.answerText(state.answers[i], q)) + '</b>';
@@ -217,6 +222,31 @@
     }
     return '<tr><td>' + C.icon(cfg, i) + '</td><td><b>' + esc(nm) + '</b></td><td>' + who + '</td><td>' + ans + '</td><td>' + judge + '</td>' +
       '<td><b>' + tot[i] + '</b></td><td>' + (live ? '<button class="mini" data-edit="' + i + '">✎ вписать</button>' : '') + '</td></tr>';
+  }
+
+  /* Обсуждение в таблице команд: какой вариант сейчас даёт команде большинство голосов и сколько человек проголосовало */
+  function voteCell(i) {
+    var q = questions[state.round], row = teams.filter(function (t) { return t.id === i + 1; })[0];
+    var members = players.filter(function (p) { return p.team_id === i + 1; });
+    if (!q) return '<span class="muted">—</span>';
+    if (q.type !== 'choice') return row && row.answer != null && row.answer !== '' ? '<span class="ok">✓ ответил</span>' : '<span class="muted">—</span>';
+    if (row && row.answer != null) return '<span class="note">✎ вписано: ' + esc(q.answers[row.answer].text) + '</span>';
+    var tally = L.voteTally(members.filter(function (p) { return p.vote && p.vote.r === state.round; }).map(function (p) { return p.vote; }), q.answers.length);
+    var part = tally.voted + ' из ' + members.length;
+    return tally.winner == null ? '<span class="muted">— · ' + part + '</span>'
+      : '<span class="' + (tally.tie ? 'note' : 'ok') + '">' + (tally.tie ? '⚖ ничья, сейчас зачтётся: ' : '✓ ') + esc(q.answers[tally.winner].text) + ' · ' + part + '</span>';
+  }
+
+  /* Ответы команд на вопрос: каждый игрок голосует за вариант, ответ команды — большинство голосов её игроков;
+     ответ, вписанный ведущим вручную, важнее голосов */
+  async function teamAnswers(q) {
+    var rows = await sync.listTeams();
+    if (q.type !== 'choice') return rows.map(function (t) { return t.answer; });
+    var ps = await sync.listPlayers();
+    return rows.map(function (t) {
+      if (t.answer != null) return t.answer;
+      return L.voteTally(ps.filter(function (p) { return p.team_id === t.id && p.vote && p.vote.r === state.round; }).map(function (p) { return p.vote; }), q.answers.length).winner;
+    });
   }
 
   /* ---------- отмена: перед каждым действием ведущего сохраняем снимок состояния ---------- */
@@ -297,7 +327,7 @@
           L.startRound(state, state.round, Date.now(), L.secondsFor(questions[state.round], cfg));
           label = 'вопрос раунда';
         } else if (act === 'show') {
-          L.closeRound(state, (await sync.listTeams()).map(function (t) { return t.answer; }), questions[state.round]);
+          L.closeRound(state, await teamAnswers(questions[state.round]), questions[state.round]);
           label = 'завершение обсуждения';
         } else if (act === 'reveal') {
           L.reveal(state, arg);
@@ -313,6 +343,10 @@
           }
           label = 'открыть всё';
         } else if (act === 'next') {
+          L.finishRound(state);
+          state.phase = 'scores';   // после вопроса игроки видят большую таблицу очков, дальше ведущий идёт сам
+          label = 'таблица очков';
+        } else if (act === 'proceed') {
           label = L.nextIndex(state, questions.length) < 0 ? 'итоги' : 'следующий вопрос';
           await goNext();
         } else if (act === 'skip') {
