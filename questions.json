@@ -1,5 +1,8 @@
 {
-  "settings": { "teamCount": 5, "defaultSeconds": 60 },
+  "settings": {
+    "teamCount": 5,
+    "defaultSeconds": 60
+  },
   "rounds": [
     {
       "title": "Новогодний стол",
@@ -8,34 +11,98 @@
           "type": "choice",
           "question": "Какое горячее блюдо популярнее у россиян на Новый год?",
           "answers": [
-            { "text": "Курица", "pts": 6 },
-            { "text": "Утка", "pts": 5 },
-            { "text": "Гусь", "pts": 4 },
-            { "text": "Свинина", "pts": 3 },
-            { "text": "Пельмени", "pts": 2 },
-            { "text": "Индейка", "pts": 1 }
+            {
+              "text": "Курица",
+              "pts": 6,
+              "image": "kuritsa.webp"
+            },
+            {
+              "text": "Утка",
+              "pts": 5,
+              "image": "utka.webp"
+            },
+            {
+              "text": "Гусь",
+              "pts": 4,
+              "image": "gus.webp"
+            },
+            {
+              "text": "Свинина",
+              "pts": 3,
+              "image": "svinina.webp"
+            },
+            {
+              "text": "Пельмени",
+              "pts": 2,
+              "image": "pelmeni.webp"
+            },
+            {
+              "text": "Индейка",
+              "pts": 1,
+              "image": "indeyka.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какой деликатес ищут россияне на новогодний стол?",
           "answers": [
-            { "text": "Красная икра", "pts": 5 },
-            { "text": "Морепродукты", "pts": 4 },
-            { "text": "Чёрная икра", "pts": 3 },
-            { "text": "Сырная тарелка", "pts": 2 },
-            { "text": "Копчёный лосось", "pts": 1 }
+            {
+              "text": "Красная икра",
+              "pts": 5,
+              "image": "krasnaya_ikra.webp"
+            },
+            {
+              "text": "Морепродукты",
+              "pts": 4,
+              "image": "moreprodukty.webp"
+            },
+            {
+              "text": "Чёрная икра",
+              "pts": 3,
+              "image": "chyornaya_ikra.webp"
+            },
+            {
+              "text": "Сырная тарелка",
+              "pts": 2,
+              "image": "syrnaya_tarelka.webp"
+            },
+            {
+              "text": "Копчёный лосось",
+              "pts": 1,
+              "image": "losos.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какой торт популярнее у россиян на Новый год?",
           "answers": [
-            { "text": "Шоколадный торт", "pts": 5 },
-            { "text": "Медовик", "pts": 4 },
-            { "text": "Красный бархат", "pts": 3 },
-            { "text": "Сметанник", "pts": 2 },
-            { "text": "Чизкейк", "pts": 1 }
+            {
+              "text": "Шоколадный торт",
+              "pts": 5,
+              "image": "shokoladnyi.webp"
+            },
+            {
+              "text": "Медовик",
+              "pts": 4,
+              "image": "medovik.webp"
+            },
+            {
+              "text": "Красный бархат",
+              "pts": 3,
+              "image": "krasnyi_barkhat.webp"
+            },
+            {
+              "text": "Сметанник",
+              "pts": 2,
+              "image": "smetannik.webp"
+            },
+            {
+              "text": "Чизкейк",
+              "pts": 1,
+              "image": "chizkeik.webp"
+            }
           ]
         },
         {
@@ -43,12 +110,36 @@
           "question": "Какой салат на новогоднем столе интересовал россиян реже всего?",
           "rare": true,
           "answers": [
-            { "text": "Оливье", "pts": 1 },
-            { "text": "Крабовый", "pts": 2 },
-            { "text": "Мимоза", "pts": 3 },
-            { "text": "Селёдка под шубой", "pts": 4 },
-            { "text": "Винегрет", "pts": 5 },
-            { "text": "Греческий", "pts": 6 }
+            {
+              "text": "Оливье",
+              "pts": 1,
+              "image": "salat_olivie.webp"
+            },
+            {
+              "text": "Крабовый",
+              "pts": 2,
+              "image": "salat_krabovy.webp"
+            },
+            {
+              "text": "Мимоза",
+              "pts": 3,
+              "image": "salat_mimoza.webp"
+            },
+            {
+              "text": "Селёдка под шубой",
+              "pts": 4,
+              "image": "salat_shuba.webp"
+            },
+            {
+              "text": "Винегрет",
+              "pts": 5,
+              "image": "salat_vinegret.webp"
+            },
+            {
+              "text": "Греческий",
+              "pts": 6,
+              "image": "salat_grecheskiy.webp"
+            }
           ]
         },
         {
@@ -56,11 +147,26 @@
           "question": "Какая закуска интересовала россиян к Новому году реже всего?",
           "rare": true,
           "answers": [
-            { "text": "Тарталетки", "pts": 1 },
-            { "text": "Холодец", "pts": 2 },
-            { "text": "Заливное", "pts": 3 },
-            { "text": "Канапе", "pts": 4 },
-            { "text": "Фаршированные яйца", "pts": 5 }
+            {
+              "text": "Тарталетки",
+              "pts": 1
+            },
+            {
+              "text": "Холодец",
+              "pts": 2
+            },
+            {
+              "text": "Заливное",
+              "pts": 3
+            },
+            {
+              "text": "Канапе",
+              "pts": 4
+            },
+            {
+              "text": "Фаршированные яйца",
+              "pts": 5
+            }
           ]
         },
         {
@@ -68,11 +174,26 @@
           "question": "Какое оливье интересовало россиян реже всего в 2026?",
           "rare": true,
           "answers": [
-            { "text": "Оливье с курицей", "pts": 1 },
-            { "text": "Оливье с говядиной", "pts": 2 },
-            { "text": "Оливье с языком", "pts": 3 },
-            { "text": "Оливье с варёной колбасой", "pts": 4 },
-            { "text": "Оливье с сервелатом", "pts": 5 }
+            {
+              "text": "Оливье с курицей",
+              "pts": 1
+            },
+            {
+              "text": "Оливье с говядиной",
+              "pts": 2
+            },
+            {
+              "text": "Оливье с языком",
+              "pts": 3
+            },
+            {
+              "text": "Оливье с варёной колбасой",
+              "pts": 4
+            },
+            {
+              "text": "Оливье с сервелатом",
+              "pts": 5
+            }
           ]
         }
       ]
@@ -84,34 +205,98 @@
           "type": "choice",
           "question": "Кому россияне чаще выбирают подарок на Новый год?",
           "answers": [
-            { "text": "Ребёнку", "pts": 5 },
-            { "text": "Маме", "pts": 4 },
-            { "text": "Мужу", "pts": 3 },
-            { "text": "Жене", "pts": 2 }
+            {
+              "text": "Ребёнку",
+              "pts": 5,
+              "image": "podarok_rebenok.webp"
+            },
+            {
+              "text": "Маме",
+              "pts": 4,
+              "image": "podarok_mama.webp"
+            },
+            {
+              "text": "Мужу",
+              "pts": 3,
+              "image": "podarok_muzh.webp"
+            },
+            {
+              "text": "Жене",
+              "pts": 2,
+              "image": "podarok_zhena.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Что ищут россияне в подарок на Новый год?",
           "answers": [
-            { "text": "Алкоголь", "pts": 6 },
-            { "text": "Сувениры", "pts": 5 },
-            { "text": "Сертификат", "pts": 4 },
-            { "text": "Технику", "pts": 3 },
-            { "text": "Сладости", "pts": 2 },
-            { "text": "Косметику", "pts": 1 }
+            {
+              "text": "Алкоголь",
+              "pts": 6,
+              "image": "alkogol.webp"
+            },
+            {
+              "text": "Сувениры",
+              "pts": 5,
+              "image": "suveniry.webp"
+            },
+            {
+              "text": "Сертификат",
+              "pts": 4,
+              "image": "sertifikat.webp"
+            },
+            {
+              "text": "Технику",
+              "pts": 3,
+              "image": "tehnika.webp"
+            },
+            {
+              "text": "Сладости",
+              "pts": 2,
+              "image": "sladosti.webp"
+            },
+            {
+              "text": "Косметику",
+              "pts": 1,
+              "image": "kosmetika.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Что ищут россияне для новогоднего корпоратива?",
           "answers": [
-            { "text": "Сценарий", "pts": 6 },
-            { "text": "Конкурсы", "pts": 5 },
-            { "text": "Меню", "pts": 4 },
-            { "text": "Музыку", "pts": 3 },
-            { "text": "Ведущего", "pts": 2 },
-            { "text": "Площадку", "pts": 1 }
+            {
+              "text": "Сценарий",
+              "pts": 6,
+              "image": "scenariy.webp"
+            },
+            {
+              "text": "Конкурсы",
+              "pts": 5,
+              "image": "konkursy.webp"
+            },
+            {
+              "text": "Меню",
+              "pts": 4,
+              "image": "menyu.webp"
+            },
+            {
+              "text": "Музыку",
+              "pts": 3,
+              "image": "muzika.webp"
+            },
+            {
+              "text": "Ведущего",
+              "pts": 2,
+              "image": "veduschiy.webp"
+            },
+            {
+              "text": "Площадку",
+              "pts": 1,
+              "image": "ploschadka.webp"
+            }
           ]
         }
       ]
@@ -123,11 +308,31 @@
           "type": "choice",
           "question": "Какой из этих мемов интересовал россиян в 2026-м больше?",
           "answers": [
-            { "text": "Возьми телефон, детка", "pts": 5 },
-            { "text": "Я тебя могну", "pts": 4 },
-            { "text": "Воздухан", "pts": 3 },
-            { "text": "Пухососы", "pts": 2 },
-            { "text": "«Муся, это ты?»", "pts": 1 }
+            {
+              "text": "Возьми телефон, детка",
+              "pts": 5,
+              "image": "telefon_detka.webp"
+            },
+            {
+              "text": "Я тебя могну",
+              "pts": 4,
+              "image": "ya_tebya_mognu.webp"
+            },
+            {
+              "text": "Воздухан",
+              "pts": 3,
+              "image": "vozduhan.webp"
+            },
+            {
+              "text": "Пухососы",
+              "pts": 2,
+              "image": "puhososy.webp"
+            },
+            {
+              "text": "«Муся, это ты?»",
+              "pts": 1,
+              "image": "musya.webp"
+            }
           ]
         },
         {
@@ -135,33 +340,88 @@
           "question": "Какой из этих мемов интересовал россиян в 2026-м реже всего?",
           "rare": true,
           "answers": [
-            { "text": "Черемша", "pts": 1 },
-            { "text": "Сикс-севен", "pts": 2 },
-            { "text": "Бурмалда", "pts": 3 },
-            { "text": "Котость", "pts": 4 },
-            { "text": "Плаксик", "pts": 5 }
+            {
+              "text": "Черемша",
+              "pts": 1,
+              "image": "cheremsha.webp"
+            },
+            {
+              "text": "Сикс-севен",
+              "pts": 2,
+              "image": "sixseven.webp"
+            },
+            {
+              "text": "Бурмалда",
+              "pts": 3,
+              "image": "burmalda.webp"
+            },
+            {
+              "text": "Котость",
+              "pts": 4,
+              "image": "kotost.webp"
+            },
+            {
+              "text": "Плаксик",
+              "pts": 5,
+              "image": "plaksik.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какого артиста россияне чаще искали послушать в 2026-м?",
           "answers": [
-            { "text": "Руки Вверх!", "pts": 5 },
-            { "text": "Zivert", "pts": 4 },
-            { "text": "Баста", "pts": 3 },
-            { "text": "Гуф", "pts": 2 },
-            { "text": "Icegergert", "pts": 1 }
+            {
+              "text": "Руки Вверх!",
+              "pts": 5
+            },
+            {
+              "text": "Zivert",
+              "pts": 4
+            },
+            {
+              "text": "Баста",
+              "pts": 3
+            },
+            {
+              "text": "Гуф",
+              "pts": 2
+            },
+            {
+              "text": "Icegergert",
+              "pts": 1
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какая история 2026-го обсуждалась больше?",
           "answers": [
-            { "text": "Shaman и Байкал", "pts": 5 },
-            { "text": "Канье Уэст и отмена концертов", "pts": 4 },
-            { "text": "Егор Крид обиделся на зал", "pts": 3 },
-            { "text": "Фадеев и Линда", "pts": 2 },
-            { "text": "Джиган", "pts": 1 }
+            {
+              "text": "Shaman и Байкал",
+              "pts": 5,
+              "image": "shaman_baikal.webp"
+            },
+            {
+              "text": "Канье Уэст и отмена концертов",
+              "pts": 4,
+              "image": "kanye.webp"
+            },
+            {
+              "text": "Егор Крид обиделся на зал",
+              "pts": 3,
+              "image": "krid.webp"
+            },
+            {
+              "text": "Фадеев и Линда",
+              "pts": 2,
+              "image": "fadeev_linda.webp"
+            },
+            {
+              "text": "Джиган",
+              "pts": 1,
+              "image": "dzhigan.webp"
+            }
           ]
         },
         {
@@ -169,11 +429,31 @@
           "question": "Кто из мировых артистов интересовал россиян в 2026-м реже всего?",
           "rare": true,
           "answers": [
-            { "text": "BTS", "pts": 1 },
-            { "text": "Drake", "pts": 2 },
-            { "text": "Taylor Swift", "pts": 3 },
-            { "text": "The Weeknd", "pts": 4 },
-            { "text": "Bad Bunny", "pts": 5 }
+            {
+              "text": "BTS",
+              "pts": 1,
+              "image": "bts.webp"
+            },
+            {
+              "text": "Drake",
+              "pts": 2,
+              "image": "drake.webp"
+            },
+            {
+              "text": "Taylor Swift",
+              "pts": 3,
+              "image": "taylor_swift.webp"
+            },
+            {
+              "text": "The Weeknd",
+              "pts": 4,
+              "image": "the_weeknd.webp"
+            },
+            {
+              "text": "Bad Bunny",
+              "pts": 5,
+              "image": "bad_bunny.webp"
+            }
           ]
         }
       ]
@@ -185,44 +465,124 @@
           "type": "choice",
           "question": "Какая новогодняя песня популярнее у россиян?",
           "answers": [
-            { "text": "Снег кружится", "pts": 5 },
-            { "text": "Потолок ледяной", "pts": 4 },
-            { "text": "Новый год к нам мчится", "pts": 3 },
-            { "text": "Три белых коня", "pts": 2 },
-            { "text": "Расскажи, Снегурочка", "pts": 1 }
+            {
+              "text": "Снег кружится",
+              "pts": 5,
+              "image": "sneg_kruzhitsya.webp"
+            },
+            {
+              "text": "Потолок ледяной",
+              "pts": 4,
+              "image": "potolok_ledyanoy.webp"
+            },
+            {
+              "text": "Новый год к нам мчится",
+              "pts": 3,
+              "image": "ng_mchitsya.webp"
+            },
+            {
+              "text": "Три белых коня",
+              "pts": 2,
+              "image": "tri_konya.webp"
+            },
+            {
+              "text": "Расскажи, Снегурочка",
+              "pts": 1,
+              "image": "snegurochka.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какая зарубежная новогодняя песня популярнее у россиян?",
           "answers": [
-            { "text": "Last Christmas", "pts": 5 },
-            { "text": "Jingle Bells", "pts": 4 },
-            { "text": "Happy New Year", "pts": 3 },
-            { "text": "Let It Snow", "pts": 2 },
-            { "text": "All I Want for Christmas", "pts": 1 }
+            {
+              "text": "Last Christmas",
+              "pts": 5,
+              "image": "last_christmas.webp"
+            },
+            {
+              "text": "Jingle Bells",
+              "pts": 4,
+              "image": "jingle_bells.webp"
+            },
+            {
+              "text": "Happy New Year",
+              "pts": 3,
+              "image": "happy_new_year.webp"
+            },
+            {
+              "text": "Let It Snow",
+              "pts": 2,
+              "image": "let_it_snow.webp"
+            },
+            {
+              "text": "All I Want for Christmas",
+              "pts": 1,
+              "image": "all_i_want.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какая телепередача интересует россиян ближе к Новому году больше?",
           "answers": [
-            { "text": "Новогодние мультфильмы", "pts": 5 },
-            { "text": "Поздравление президента", "pts": 4 },
-            { "text": "Старые песни о главном", "pts": 3 },
-            { "text": "Голубой огонёк", "pts": 2 },
-            { "text": "Новогодний концерт", "pts": 1 }
+            {
+              "text": "Новогодние мультфильмы",
+              "pts": 5,
+              "image": "multfilmy.webp"
+            },
+            {
+              "text": "Поздравление президента",
+              "pts": 4,
+              "image": "pozdravlenie.webp"
+            },
+            {
+              "text": "Старые песни о главном",
+              "pts": 3,
+              "image": "starye_pesni.webp"
+            },
+            {
+              "text": "Голубой огонёк",
+              "pts": 2,
+              "image": "ogonek.webp"
+            },
+            {
+              "text": "Новогодний концерт",
+              "pts": 1,
+              "image": "koncert.webp"
+            }
           ]
         },
         {
           "type": "choice",
           "question": "Какая зимняя забава популярнее у россиян?",
           "answers": [
-            { "text": "Коньки", "pts": 5 },
-            { "text": "Лыжи", "pts": 4 },
-            { "text": "Санки", "pts": 3 },
-            { "text": "Снегокат", "pts": 2 },
-            { "text": "Тюбинг", "pts": 1 }
+            {
+              "text": "Коньки",
+              "pts": 5,
+              "image": "konki.webp"
+            },
+            {
+              "text": "Лыжи",
+              "pts": 4,
+              "image": "lyzhi.webp"
+            },
+            {
+              "text": "Санки",
+              "pts": 3,
+              "image": "sanki.webp"
+            },
+            {
+              "text": "Снегокат",
+              "pts": 2,
+              "image": "snegokat.webp"
+            },
+            {
+              "text": "Тюбинг",
+              "pts": 1,
+              "image": "tyubing.webp"
+            }
           ]
         },
         {
@@ -230,11 +590,31 @@
           "question": "Какой зарубежный новогодний фильм интересовал россиян реже всего?",
           "rare": true,
           "answers": [
-            { "text": "Гарри Поттер", "pts": 1 },
-            { "text": "Один дома", "pts": 2 },
-            { "text": "Отпуск по обмену", "pts": 3 },
-            { "text": "Чарли и шоколадная фабрика", "pts": 4 },
-            { "text": "Реальная любовь", "pts": 5 }
+            {
+              "text": "Гарри Поттер",
+              "pts": 1,
+              "image": "garri_potter.webp"
+            },
+            {
+              "text": "Один дома",
+              "pts": 2,
+              "image": "odin_doma.webp"
+            },
+            {
+              "text": "Отпуск по обмену",
+              "pts": 3,
+              "image": "otpusk.webp"
+            },
+            {
+              "text": "Чарли и шоколадная фабрика",
+              "pts": 4,
+              "image": "charlie.webp"
+            },
+            {
+              "text": "Реальная любовь",
+              "pts": 5,
+              "image": "realnaya_lyubov.webp"
+            }
           ]
         },
         {
@@ -242,12 +622,36 @@
           "question": "Какой отечественный новогодний фильм интересовал россиян реже всего?",
           "rare": true,
           "answers": [
-            { "text": "Ирония судьбы", "pts": 1 },
-            { "text": "Морозко", "pts": 2 },
-            { "text": "Чародеи", "pts": 3 },
-            { "text": "Иван Васильевич меняет профессию", "pts": 4 },
-            { "text": "Джентльмены удачи", "pts": 5 },
-            { "text": "Карнавальная ночь", "pts": 6 }
+            {
+              "text": "Ирония судьбы",
+              "pts": 1,
+              "image": "ironiya.webp"
+            },
+            {
+              "text": "Морозко",
+              "pts": 2,
+              "image": "morozko.webp"
+            },
+            {
+              "text": "Чародеи",
+              "pts": 3,
+              "image": "charodei.webp"
+            },
+            {
+              "text": "Иван Васильевич меняет профессию",
+              "pts": 4,
+              "image": "ivan_vasilievich.webp"
+            },
+            {
+              "text": "Джентльмены удачи",
+              "pts": 5,
+              "image": "dzhentlmeny.webp"
+            },
+            {
+              "text": "Карнавальная ночь",
+              "pts": 6,
+              "image": "karnavalnaya.webp"
+            }
           ]
         }
       ]
