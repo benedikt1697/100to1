@@ -60,18 +60,7 @@
   /* Картинки вопроса грузим в начале раунда: к показу они уже в кэше экрана */
   function preload(q) { if (q) C.imagesOf(q).forEach(function (n) { var i = new Image(); i.src = C.imageUrl(n); }); }
 
-  /* Картинка открытой строки (мем) на несколько секунд крупно по центру, дальше остаётся миниатюрой в строке.
-     Несколько открытых сразу показываются по очереди */
-  var memeQueue = [], memeTimer = null;
-  function memeHide() { clearTimeout(memeTimer); memeQueue = []; document.getElementById('meme').classList.remove('on'); }
-  function memeNext() {
-    var box = document.getElementById('meme');
-    if (!memeQueue.length) return box.classList.remove('on');
-    box.innerHTML = '<img src="' + memeQueue.shift() + '" alt="">';
-    box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');   // перезапуск анимации
-    memeTimer = setTimeout(memeNext, 5000);
-  }
-  function memePump() { var box = document.getElementById('meme'); if (!box.classList.contains('on')) memeNext(); }
+  /* Картинки к вариантам — только миниатюры в строках: полные мемы на весь экран убраны, чтобы не тормозили игру */
 
   /* Одновременные обновления (опрос и «проснувшаяся» вкладка) не должны входить в игру дважды: пока одно идёт, другое пропускается.
      Без ПИНА читать сервер нечего — ждём входа */
@@ -118,7 +107,6 @@
   function effects() {
     var my = me && me.team ? me.team - 1 : -1;
     if (prev && prev.phase !== state.phase) {
-      memeHide();
       if (state.phase === 'answering') { A.sfx.start(); preload(questions[state.round]); }
       else if (state.phase === 'results') A.sfx.show();
       else if (state.phase === 'final') { A.sfx.fanfare(); D.celebrate(); }
@@ -131,9 +119,7 @@
       var q = questions[state.round];
       freshLines.forEach(function (k) {
         if (my >= 0 && state.credits[my] === k) { A.sfx.win(); D.firework(); } else A.sfx.ding();
-        if (q && q.answers[k] && q.answers[k].image) memeQueue.push(C.imageUrl(q.answers[k].image));
       });
-      memePump();
       if (freshMiss) A.sfx.gong();
     }
     // музыка: в обсуждении — тихо, на итогах — праздничная
@@ -390,7 +376,7 @@
       e.preventDefault();
       me = null;
       try { sessionStorage.removeItem('g100.me'); localStorage.removeItem('g100.me'); } catch (err) { /* хранилище недоступно */ }
-      sync.setPlayerId(''); memeHide();
+      sync.setPlayerId('');
       key = ''; draw();
     };
     var renEdit = document.getElementById('rename-edit');

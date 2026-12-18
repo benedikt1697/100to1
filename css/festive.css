@@ -80,10 +80,6 @@ body.welcome .santa{display:flex}
 .line .lim{flex:none;height:clamp(2.8rem,10vh,6.5rem);max-width:34%;margin-left:.6rem;border-radius:.7rem;object-fit:contain;box-shadow:0 .2rem .7rem rgba(0,0,0,.45)}
 .pline .lim{flex:none;height:2.2rem;margin-left:.5rem;border-radius:.4rem;object-fit:contain}
 .host .qimg{max-width:22rem;max-height:20vh}
-.meme{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .3s}
-.meme.on{opacity:1}
-.meme img{max-width:min(62vw,54rem);max-height:64vh;border-radius:1.3rem;box-shadow:0 1.4rem 3.4rem rgba(0,0,0,.65);animation:memepop .5s cubic-bezier(.2,1.4,.4,1)}
-@keyframes memepop{from{transform:scale(.55);opacity:0}to{transform:none;opacity:1}}
 .dlg .check{margin:.7rem 0;max-height:38vh;overflow:auto}
 .dlg h3{margin-top:0}
 .hint{margin:.6rem 0 .8rem;font-size:1.05rem;color:var(--muted)}
