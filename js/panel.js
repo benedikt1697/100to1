@@ -178,7 +178,7 @@
         if (!(Number.isInteger(c) && state.revealed.indexOf(c) >= 0) && state.misses.indexOf(i) < 0) hiddenTeams.push(names[i] + ' («' + esc(L.answerText(state.answers[i], q)) + '»)');
       }
       html += '<div class="actions">' + (!allLines || hiddenTeams.length ? '<button class="btn" data-act="reveal-all">⚡ Открыть всё</button>' : '') +
-        '<button class="btn primary" data-act="next">📋 Счёт после вопроса →</button></div>';
+        '<button class="btn primary" data-act="next">' + (L.nextIndex(state, questions.length) < 0 ? '🏆 Показать итоги' : '📋 Счёт после вопроса →') + '</button></div>';
       if (q.type === 'free' && state.credits.some(function (x) { return x == null; })) {
         html += '<p class="note">Свободный ввод: сначала в таблице ниже свяжите ответы команд со строками (цифра строки или «мимо»). Потом открывайте строки — угадавшие команды откроются сами. Неугадавшие открываются кнопкой «👁 открыть» в таблице.</p>';
       } else if (hiddenTeams.length) {
@@ -344,8 +344,10 @@
           label = 'открыть всё';
         } else if (act === 'next') {
           L.finishRound(state);
-          state.phase = 'scores';   // после вопроса игроки видят большую таблицу очков, дальше ведущий идёт сам
-          label = 'таблица очков';
+          var lastQ = L.nextIndex(state, questions.length) < 0;
+          // после последнего вопроса таблицу счёта не показываем — сразу итоги
+          state.phase = lastQ ? 'final' : 'scores';
+          label = lastQ ? 'итоги' : 'таблица очков';
         } else if (act === 'proceed') {
           label = L.nextIndex(state, questions.length) < 0 ? 'итоги' : 'следующий вопрос';
           await goNext();
