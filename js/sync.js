@@ -145,20 +145,22 @@ window.L100Sync = (function () {
       return map;
     }
 
-    /* ПИН верен, если контрольная шифровка из настроек расшифровывается им в «ok» */
-    async function tryPin(typed) {
+    /* ПИН верен, если контрольная шифровка из настроек расшифровывается им в «ok».
+       У игроков и ведущего ПИНЫ разные: у каждого своя контрольная шифровка (cfg.check / cfg.hostCheck) */
+    async function tryPin(typed, which) {
       var p = String(typed).trim(), k = await derive(p), test;
-      try { test = await openWith(k, { v: String(cfg.check || '') }); } catch (e) { return false; }
+      var target = which === 'host' ? (cfg.hostCheck || cfg.check) : cfg.check;
+      try { test = await openWith(k, { v: String(target || '') }); } catch (e) { return false; }
       if (test !== 'ok') return false;
       key = k; pin = p; return true;
     }
 
     var api = {
-      unlock: function (typed) { return tryPin(typed); },
-      unlockHost: function (typed) { return tryPin(typed); },   // ПИН игры один: панель проверяет его так же, как игрок
+      unlock: function (typed) { return tryPin(typed, 'player'); },
+      unlockHost: function (typed) { return tryPin(typed, 'host'); },   // панель проверяет ведущего по hostCheck
       setPlayerId: function () {},                              // номер игрока этому транспорту не нужен: он в каждом вызове
       locked: function () { return !key; },
-      getPin: function () { return pin; },
+      getPin: function () { return pin || String(cfg.playerPin || ''); },   // игрокам рассылается playerPin
       makeCheck: function (p) { return derive(String(p).trim()).then(function (k) { return sealWith(k, 'ok'); }); },
       getGame: async function () { var cell = await req('game.json'); return cell ? openWith(key, cell) : null; },
       setGame: function (state) { return sealWith(key, state).then(function (cell) { return req('game.json', 'PUT', cell); }); },

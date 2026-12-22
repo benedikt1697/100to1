@@ -1,7 +1,7 @@
 /* Звук: эффекты синтезируются кодом, музыка — файлы из app-config.json */
 window.L100Audio = (function () {
   'use strict';
-  var ctx = null, master = null, vol = .3, unlocked = false, hooks = [];
+  var ctx = null, master = null, vol = .1, unlocked = false, hooks = [];
   var el = new Audio(), tracks = [], finalSrc = '', order = [], pos = 0, current = '', mode = 'off', level = 0;
   function noop() {}
 
@@ -58,7 +58,13 @@ window.L100Audio = (function () {
     if (pos >= order.length) shuffle();
     play(tracks[order[pos++]]);
   }
-  function apply() { el.volume = Math.max(0, Math.min(1, vol * level)); }
+  /* Слайдер v (0–1) → реальная громкость: нелинейная кривая, чтобы низ ползунка плавно уходил в тишину, а не резко */
+  function curve(v) { return v <= 0 ? 0 : Math.min(1, Math.pow(v, 1.5)); }
+  function apply() {
+    var c = curve(vol);
+    if (master) master.gain.value = c;
+    el.volume = Math.max(0, Math.min(1, c * level));
+  }
   el.addEventListener('ended', function () { if (current !== finalSrc) { if (pos >= order.length) shuffle(); play(tracks[order[pos++]]); } });
 
   return {
@@ -77,7 +83,7 @@ window.L100Audio = (function () {
         [523.3, 659.3, 784, 1046.5].forEach(function (f) { tone(f, .64, 1.3, 'triangle', .2); tone(f / 2, .64, 1.3, 'sine', .12); });
       }
     },
-    setVolume: function (v) { vol = Math.max(0, Math.min(1, +v || 0)); if (master) master.gain.value = vol; apply(); },
+    setVolume: function (v) { vol = Math.max(0, Math.min(1, +v || 0)); apply(); },
     getVolume: function () { return vol; },
     setPlaylist: function (list, finalTrack) { tracks = list || []; finalSrc = finalTrack || ''; },
     /* mode: 'off' | 'bg' | 'final'; lvl — доля громкости игрока (в обсуждении музыка тише) */

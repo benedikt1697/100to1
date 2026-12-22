@@ -120,7 +120,7 @@
         '<p class="muted">Число команд (можно менять до начала игры): <button class="mini" data-act="teams-dec" title="Минус команда">−</button> <b>' + cfg.teamCount + '</b> <button class="mini" data-act="teams-inc" title="Плюс команда">+</button></p>' + (un.length
         ? '<div class="seats">' + un.map(function (p) {
           return '<div class="seat"><span class="sname">' + esc(p.name) + '</span>' + names.map(function (nm, i) {
-            return '<button class="chip" data-seat="' + p.id + ':' + (i + 1) + '" title="' + esc(nm) + '">' + C.icon(cfg, i) + '</button>';
+            return '<button class="chip" data-seat="' + p.id + ':' + (i + 1) + '" title="' + esc(nm) + '">' + C.icon(cfg, i) + ' ' + (i + 1) + '</button>';
           }).join('') + '</div>';
         }).join('') + '</div>'
         : '<p class="ok">Все распределены по командам</p>') +
@@ -195,7 +195,7 @@
     var un = unassigned(), online = players.filter(function (p) { return C.isOnline(p, Date.now()); }).length;
     var seatControls = function (pid) {
       return names.map(function (_, i) {
-        return '<button class="chip" data-seat="' + pid + ':' + (i + 1) + '" title="В команду ' + (i + 1) + '">' + C.icon(cfg, i) + '</button>';
+        return '<button class="chip" data-seat="' + pid + ':' + (i + 1) + '" title="В команду ' + (i + 1) + '">' + C.icon(cfg, i) + ' ' + (i + 1) + '</button>';
       }).join('');
     };
     var noTeam = state.phase !== 'lobby' && un.length
@@ -403,7 +403,7 @@
 
   $('copy').onclick = function () {
     // страница игры лежит в одной папке с панелью: берём адрес текущей страницы без имени файла
-    var text = '🎮 Игра «' + cfg.title + '»: ' + location.href.replace(/panel\.html.*$/, '') + ' — ПИН: ' + sync.getPin();
+    var text = '🎮 Игра «' + cfg.title + '»: ' + location.href.replace(/panel\.html.*$/, '') + ' — ПИН: ' + (cfg.playerPin || sync.getPin());
     var done = function () {
       $('copy').textContent = '✅ Скопировано';
       setTimeout(function () { $('copy').textContent = '🔗 Скопировать ссылку и ПИН'; }, 1500);
