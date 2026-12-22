@@ -70,20 +70,21 @@
     refreshing = true;
     try {
       /* во время обсуждения список игроков нужен тоже: рядом с вариантами видны голоса соседей по команде */
-      var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || state.phase === 'answering' || !me || !me.team;
+      var withPlayers = true;   // список игроков нужен во всех фазах: голоса в обсуждении и пересадка в любой момент
       var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, withPlayers && playersDirty ? sync.listPlayers() : null]);
       state = L.normalize(r[0]);
+      if (state.teamCount && state.teamCount !== cfg.teamCount) cfg.teamCount = state.teamCount;   // ведущий поменял число команд
       await loadContent();
       if (r[1]) { teams = r[1]; teamsDirty = false; }
       if (me && me.team > cfg.teamCount) { me.team = 0; saveMe(); }
       if (r[2]) { players = r[2]; playersDirty = false; }
-      if (me && (state.phase === 'lobby' || !me.team)) {
+      if (me) {
         // игру сбросили — запись игрока стёрлась, заходим заново (снова без команды)
         if (!players.some(function (p) { return p.id === me.id; })) {
           me.id = (await sync.join(me.name, 0)).id; saveMe();
           players = await sync.listPlayers(); playersDirty = false;
         }
-        // ведущий посадил или пересадил игрока — подтягиваем его команду
+        // ведущий посадил или пересадил игрока — подтягиваем его команду в любой момент игры
         var row = players.filter(function (p) { return p.id === me.id; })[0];
         if (row && (row.team_id || 0) !== me.team) { me.team = row.team_id || 0; saveMe(); teamsDirty = true; }
       }
@@ -132,7 +133,7 @@
     // вопросы ещё не получены с сервера — раунд рисовать нечем, перерисуем, когда придут
     if (me && me.team && (state.phase === 'answering' || state.phase === 'results' || state.phase === 'roundintro') && !questions[state.round]) return;
     var names = C.teamNames(cfg, teams), now = Date.now(), up = L.isTimeUp(state, now);
-    var withPlayers = state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams' || state.phase === 'answering' || !me || !me.team;
+    var withPlayers = true;   // см. refresh: игроки нужны во всех фазах
     // голоса своей команды входят в ключ: чужой голос рядом с вариантом должен появиться без ожидания иного повода
     var votes = me && me.team && state.phase === 'answering' ? players.filter(function (p) { return p.team_id === me.team; }).map(function (p) {
       return p.id + (p.vote ? ':' + p.vote.r + '.' + p.vote.a : '');

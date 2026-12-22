@@ -69,7 +69,7 @@
 
   /* Состояние перечитывается с сервера перед каждым действием: панель, перезагруженная посреди игры,
      не затрёт её устаревшими данными */
-  async function pull() { state = L.normalize(await sync.getGame()); }
+  async function pull() { state = L.normalize(await sync.getGame()); if (state.teamCount) cfg.teamCount = state.teamCount; }
 
   async function refresh() {
     var both = await Promise.all([sync.listTeams(), sync.listPlayers()]);
@@ -116,7 +116,8 @@
   function viewStage() {
     if (state.phase === 'lobby') {
       var names = C.teamNames(cfg, teams), un = unassigned();
-      return '<div class="card"><h2>Лобби</h2><h3>Рассадка по командам</h3>' + (un.length
+      return '<div class="card"><h2>Лобби</h2><h3>Рассадка по командам</h3>' +
+        '<p class="muted">Число команд (можно менять до начала игры): <button class="mini" data-act="teams-dec" title="Минус команда">−</button> <b>' + cfg.teamCount + '</b> <button class="mini" data-act="teams-inc" title="Плюс команда">+</button></p>' + (un.length
         ? '<div class="seats">' + un.map(function (p) {
           return '<div class="seat"><span class="sname">' + esc(p.name) + '</span>' + names.map(function (nm, i) {
             return '<button class="chip" data-seat="' + p.id + ':' + (i + 1) + '" title="' + esc(nm) + '">' + C.icon(cfg, i) + '</button>';
@@ -192,9 +193,19 @@
     var names = C.teamNames(cfg, teams), tot = L.totals(state, questions, names.length);
     var live = state.phase === 'answering' || state.phase === 'results';
     var un = unassigned(), online = players.filter(function (p) { return C.isOnline(p, Date.now()); }).length;
+    var seatControls = function (pid) {
+      return names.map(function (_, i) {
+        return '<button class="chip" data-seat="' + pid + ':' + (i + 1) + '" title="В команду ' + (i + 1) + '">' + C.icon(cfg, i) + '</button>';
+      }).join('');
+    };
+    var noTeam = state.phase !== 'lobby' && un.length
+      ? '<p class="muted">Без команды (посадите кликом): ' + un.map(function (pl) {
+        return esc(pl.name) + ' ' + seatControls(pl.id);
+      }).join(' · ') + '</p>'
+      : '';
     teamsBox.innerHTML = '<div class="tcap"><span>Команды</span><span class="muted">онлайн: ' + online + ' · вошли в игру: ' + players.length + (un.length ? ' · не распределены: ' + un.length : '') + '</span></div>' +
       '<table class="teams"><thead><tr><th>#</th><th>Команда</th><th>Игроки</th><th>Ответ</th><th>Строка</th><th>Очки</th><th></th></tr></thead><tbody>' +
-      names.map(function (nm, i) { return teamRow(nm, i, tot, live); }).join('') + '</tbody></table>';
+      names.map(function (nm, i) { return teamRow(nm, i, tot, live); }).join('') + '</tbody></table>' + noTeam;
   }
 
   function teamRow(nm, i, tot, live) {
@@ -309,7 +320,14 @@
       } else {
         await pull();
         snap = JSON.stringify(state);
-        if (act === 'start') {
+        if (act === 'teams-dec' || act === 'teams-inc') {
+          var n = cfg.teamCount + (act === 'teams-inc' ? 1 : -1);
+          if (n < 1 || n > 12) { C.setErr('Число команд — от 1 до 12'); return; }
+          state.teamCount = n;
+          cfg.teamCount = n;
+          await sync.ensureTeams(n, C.teamNames(cfg, []));
+          label = 'число команд: ' + n;
+        } else if (act === 'start') {
           state.history = []; state.skipped = []; state.misses = [];   // «Начать игру» в лобби — всегда с чистого счёта
           state.phase = 'rules';
           label = 'правила';
