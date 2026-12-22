@@ -35,7 +35,11 @@ window.L100 = (function () {
     var fails = 0;
     return (async function run() {
       while (true) {
-        try { await fn(); fails = 0; setErr(''); } catch (e) { if (++fails >= 3) setErr('Нет связи с сервером: ' + (e.message || e)); }
+        try { await fn(); fails = 0; setErr(''); } catch (e) {
+          if (++fails >= 3) setErr(e.name === 'OperationError'
+            ? 'Обновите страницу: Ctrl+F5 (в базе данные с другим ПИНом)'
+            : 'Нет связи с сервером: ' + (e.message || e));
+        }
         await sleep(ms);
       }
     })();
