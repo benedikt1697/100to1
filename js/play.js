@@ -118,8 +118,11 @@
     if (state.phase === 'scores' && scoredRound !== state.round) { scoredRound = state.round; scoreAnim(); }
     if (prev && state.phase === 'results') {
       var q = questions[state.round];
+      var maxPts = q ? Math.max.apply(null, q.answers.map(function (a) { return a.pts || 0; })) : 0;
       freshLines.forEach(function (k) {
-        if (my >= 0 && state.credits[my] === k) { A.sfx.win(); D.firework(); } else A.sfx.ding();
+        var isTop = q && q.answers[k] && q.answers[k].pts === maxPts;
+        if (isTop) A.sfx.fanfare();   // самая «дорогая» строка — фанфара у всех
+        if (my >= 0 && state.credits[my] === k) { A.sfx.win(); D.firework(); } else if (!isTop) A.sfx.ding();
       });
       if (freshMiss) A.sfx.gong();
     }

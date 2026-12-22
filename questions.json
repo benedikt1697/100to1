@@ -149,23 +149,28 @@
           "answers": [
             {
               "text": "Тарталетки",
-              "pts": 1
+              "pts": 1,
+              "image": "tartaletki.webp"
             },
             {
               "text": "Холодец",
-              "pts": 2
+              "pts": 2,
+              "image": "holodets.webp"
             },
             {
               "text": "Заливное",
-              "pts": 3
+              "pts": 3,
+              "image": "zalivnoe.webp"
             },
             {
               "text": "Канапе",
-              "pts": 4
+              "pts": 4,
+              "image": "kanape.webp"
             },
             {
               "text": "Фаршированные яйца",
-              "pts": 5
+              "pts": 5,
+              "image": "yajca.webp"
             }
           ]
         },
@@ -176,23 +181,28 @@
           "answers": [
             {
               "text": "Оливье с курицей",
-              "pts": 1
+              "pts": 1,
+              "image": "olivie_kuritsa.webp"
             },
             {
               "text": "Оливье с говядиной",
-              "pts": 2
+              "pts": 2,
+              "image": "olivie_govyadina.webp"
             },
             {
               "text": "Оливье с языком",
-              "pts": 3
+              "pts": 3,
+              "image": "olivie_yazyk.webp"
             },
             {
               "text": "Оливье с варёной колбасой",
-              "pts": 4
+              "pts": 4,
+              "image": "olivie_kolbasa.webp"
             },
             {
               "text": "Оливье с сервелатом",
-              "pts": 5
+              "pts": 5,
+              "image": "olivie_servelat.webp"
             }
           ]
         }
@@ -373,23 +383,28 @@
           "answers": [
             {
               "text": "Руки Вверх!",
-              "pts": 5
+              "pts": 5,
+              "image": "ruki_vverh.webp"
             },
             {
               "text": "Zivert",
-              "pts": 4
+              "pts": 4,
+              "image": "zivert.webp"
             },
             {
               "text": "Баста",
-              "pts": 3
+              "pts": 3,
+              "image": "basta.webp"
             },
             {
               "text": "Гуф",
-              "pts": 2
+              "pts": 2,
+              "image": "guf.webp"
             },
             {
               "text": "Icegergert",
-              "pts": 1
+              "pts": 1,
+              "image": "icegergert.webp"
             }
           ]
         },
