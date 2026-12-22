@@ -157,7 +157,12 @@ window.L100Sync = (function () {
 
     var api = {
       unlock: function (typed) { return tryPin(typed, 'player'); },
-      unlockHost: function (typed) { return tryPin(typed, 'host'); },   // панель проверяет ведущего по hostCheck
+      unlockHost: async function (typed) {   // панель проверяет доступ по hostCheck, но данные шифрует ключом игроков
+        var ok = await tryPin(typed, 'host');
+        if (!ok) return false;
+        key = await derive(String(cfg.playerPin || typed));
+        return true;
+      },
       setPlayerId: function () {},                              // номер игрока этому транспорту не нужен: он в каждом вызове
       locked: function () { return !key; },
       getPin: function () { return pin || String(cfg.playerPin || ''); },   // игрокам рассылается playerPin
