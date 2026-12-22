@@ -75,6 +75,11 @@
       var r = await Promise.all([sync.getGame(), teamsDirty ? sync.listTeams() : null, withPlayers && playersDirty ? sync.listPlayers() : null]);
       state = L.normalize(r[0]);
       if (state.teamCount && state.teamCount !== cfg.teamCount) cfg.teamCount = state.teamCount;   // ведущий поменял число команд
+      // сброс игры выдаёт новую сессию — игроки со старой разлогиниваются на форму входа
+      if (me && state.sessionId && me.sessionId !== state.sessionId) {
+        me = null;
+        try { sessionStorage.removeItem('g100.me'); localStorage.removeItem('g100.me'); } catch (e) {}
+      }
       await loadContent();
       if (r[1]) { teams = r[1]; teamsDirty = false; }
       if (me && me.team > cfg.teamCount) { me.team = 0; saveMe(); }
@@ -367,7 +372,7 @@
         if (!ok) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
         try {
           var row = await sync.join(name, 0);   // команду назначит ведущий
-          me = { id: row.id, name: name, team: row.team_id || 0 };
+          me = { id: row.id, name: name, team: row.team_id || 0, sessionId: state.sessionId || 0 };
           if (cfg.mode !== 'local') { me.pin = typed; sync.setPlayerId(me.id); }   // по ПИНу вход возобновится после перезагрузки
           saveMe();
           joinErr = ''; joinDraft = { name: '', pin: '' };

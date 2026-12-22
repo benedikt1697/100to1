@@ -59,6 +59,7 @@ window.L100Sync = (function () {
         return req('players?', 'POST', { name: name, team_id: teamId }, 'return=representation').then(function (r) { return r[0]; });
       },
       touch: function (id) { return req('players?id=eq.' + id + '&', 'PATCH', { last_seen: new Date().toISOString() }, 'return=minimal'); },
+      deletePlayer: function (id) { return req('players?id=eq.' + id + '&', 'DELETE', undefined, 'return=minimal'); },
       ensureTeams: function (n, names) {
         return listTeams().then(function (rows) {
           var ops = [];
@@ -146,10 +147,10 @@ window.L100Sync = (function () {
     }
 
     /* ПИН верен, если контрольная шифровка из настроек расшифровывается им в «ok».
-       У игроков и ведущего ПИНЫ разные: у каждого своя контрольная шифровка (cfg.check / cfg.hostCheck) */
+       У игроков, ведущего и экрана-просмотра ПИНЫ разные: у каждого своя шифровка */
     async function tryPin(typed, which) {
       var p = String(typed).trim(), k = await derive(p), test;
-      var target = which === 'host' ? (cfg.hostCheck || cfg.check) : cfg.check;
+      var target = which === 'host' ? (cfg.hostCheck || cfg.check) : which === 'cohost' ? (cfg.coHostCheck || cfg.check) : cfg.check;
       try { test = await openWith(k, { v: String(target || '') }); } catch (e) { return false; }
       if (test !== 'ok') return false;
       key = k; pin = p; return true;
@@ -159,6 +160,12 @@ window.L100Sync = (function () {
       unlock: function (typed) { return tryPin(typed, 'player'); },
       unlockHost: async function (typed) {   // панель проверяет доступ по hostCheck, но данные шифрует ключом игроков
         var ok = await tryPin(typed, 'host');
+        if (!ok) return false;
+        key = await derive(String(cfg.playerPin || typed));
+        return true;
+      },
+      unlockView: async function (typed) {   // экран-просмотр (cohost): свой пин на вход, но данные читает игрокским ключом
+        var ok = await tryPin(typed, 'cohost');
         if (!ok) return false;
         key = await derive(String(cfg.playerPin || typed));
         return true;
@@ -188,6 +195,7 @@ window.L100Sync = (function () {
         });
       },
       touch: function (id) { return sealWith(key, now()).then(function (cell) { return req('players/' + encodeURIComponent(id) + '/last_seen.json', 'PUT', cell); }); },
+      deletePlayer: function (id) { return req('players/' + encodeURIComponent(id) + '.json', 'DELETE'); },
       ensureTeams: function (n, names) {
         return req('teams.json').then(async function (map) {
           map = map || {};
@@ -205,7 +213,7 @@ window.L100Sync = (function () {
       }
     };
     Object.keys(api).forEach(function (m) {
-      if (m !== 'unlock' && m !== 'locked' && m !== 'getPin' && m !== 'makeCheck' && m !== 'unlockHost' && m !== 'setPlayerId') api[m] = (function (fn) { return async function () { need(); return fn.apply(null, arguments); }; })(api[m]);
+      if (m !== 'unlock' && m !== 'unlockView' && m !== 'locked' && m !== 'getPin' && m !== 'makeCheck' && m !== 'unlockHost' && m !== 'setPlayerId') api[m] = (function (fn) { return async function () { need(); return fn.apply(null, arguments); }; })(api[m]);
     });
     return api;
   }
@@ -239,6 +247,7 @@ window.L100Sync = (function () {
         rows.push(row); wr('players', rows); return done(row);
       },
       touch: function (id) { var rows = rd('players', []); var p = byId(rows, id); if (p) p.last_seen = new Date().toISOString(); wr('players', rows); return done(); },
+      deletePlayer: function (id) { wr('players', rd('players', []).filter(function (p) { return p.id !== id; })); return done(); },
       ensureTeams: function (n, names) {
         var rows = rd('teams', []).filter(function (t) { return t.id <= n; });
         for (var i = 1; i <= n; i++) if (!byId(rows, i)) rows.push({ id: i, name: names[i - 1], answer: null });

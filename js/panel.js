@@ -75,6 +75,10 @@
     var both = await Promise.all([sync.listTeams(), sync.listPlayers()]);
     await loadContent();
     teams = both[0]; players = both[1];
+    // зомби: heartbeat воскрешает удалённых игроков записью с одним last_seen — вычищаем
+    var ghosts = players.filter(function (pl) { return !pl.name; });
+    for (var gi = 0; gi < ghosts.length; gi++) await sync.deletePlayer(ghosts[gi].id);
+    if (ghosts.length) { players = players.filter(function (pl) { return pl.name; }); }
     // база ещё пустая или в конфиге поменяли число команд
     if (teams.length !== cfg.teamCount) await sync.ensureTeams(cfg.teamCount, C.teamNames(cfg, []));
     drawStage(); drawTeams();
@@ -315,7 +319,9 @@
     try {
       if (act === 'reset') {
         if (!window.confirm('Сбросить игру? Очки, ответы и список игроков обнулятся.')) return;
-        state = L.normalize(null); undoStack = []; cleared = null; saveUndo();
+        state = L.normalize(null);
+        state.sessionId = Date.now();   // новая сессия: все игроки разлогиниваются и входят заново
+        undoStack = []; cleared = null; saveUndo();
         await sync.reset(cfg.teamCount, C.teamNames(cfg, []));
       } else {
         await pull();
