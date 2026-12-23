@@ -52,15 +52,16 @@
     var txt = '';
     if (state.phase === 'lobby') txt = 'правила игры';
     else if (state.phase === 'rules') txt = 'составы команд';
-    else if (state.phase === 'teams') txt = 'заставка раунда';
-    else if (state.phase === 'roundintro') txt = 'вопрос';
+    else if (state.phase === 'teams' || state.phase === 'scores') {
+      var n = L.nextIndex(state, questions2.length);
+      if (n < 0) txt = 'итоги игры';
+      else {
+        var m = typeof roundMeta === 'function' ? roundMeta(n) : null;
+        txt = m ? 'заставка: раунд ' + m.n + ' «' + m.title + '»' : 'вопрос: ' + esc(questions2[n].question);
+      }
+    } else if (state.phase === 'roundintro') txt = 'вопрос: ' + questions2[state.round].question;
     else if (state.phase === 'answering') txt = 'разбор ответов';
     else if (state.phase === 'results') txt = L.nextIndex(state, questions2.length) < 0 ? 'итоги игры' : 'счёт после вопроса';
-    else if (state.phase === 'scores') txt = L.nextIndex(state, questions2.length) < 0 ? 'итоги игры' : (function () {
-      var n = L.nextIndex(state, questions2.length);
-      var m = typeof roundMeta === 'function' ? roundMeta(n) : null;
-      return m ? 'заставка раунда' : 'вопрос';
-    })();
     else return '';
     return '<span class="tag">дальше: ' + txt + '</span>';
   }
