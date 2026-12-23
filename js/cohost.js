@@ -162,27 +162,26 @@
     var html = head + '<div class="wrap">' +
       '<h1 class="q' + (results ? ' small' : '') + '">' + esc(q.question) + '</h1>' +
       (q.rare ? '<p class="rare">🔄 Наоборот! Очки — за самый редкий ответ</p>' : '') + votesHTML(state, players);
-    /* голосование: варианты перемешаны */
+    /* голосование: варианты перемешаны, очки не показываем */
     if (!results) {
       html += '<div class="choices">' + order.map(function (k) {
         var ans = q.answers[k];
         return '<button class="choice" data-a="' + k + '"><span class="num">' + (order.indexOf(k) + 1) + '</span><span class="ctext">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'cimg') + '</button>';
       }).join('') + '</div>';
-      /* бледное будущее табло: что ведущий откроет при разборе */
-      html += '<div class="lines" style="opacity:.5">' + q.answers.map(function (ans, k) {
-        var top = ans.pts === maxPts;
-        return '<div class="line shut' + (top ? ' top' : '') + '"><span class="num">' + (k + 1) + '</span>' +
-          '<span class="txt" style="color:var(--muted)">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct" style="color:var(--muted)">' + ans.pts + '</span></div>';
-      }).join('') + '</div>';
     } else {
-      /* разбор: строки в исходном порядке, неоткрытые — бледно с ответом */
+      /* разбор: строки в исходном порядке, неоткрытые — бледно с ответом; на каждой — выбравшие команды */
       html += '<div class="lines">' + q.answers.map(function (ans, k) {
         var revealed = state.revealed.indexOf(k) >= 0;
         var top = revealed && ans.pts === maxPts;
+        var choosers = [];
+        for (var t = 0; t < names.length; t++) {
+          if (state.credits[t] === k) choosers.push(C.icon(cfg, t) + ' ' + esc(names[t]));
+        }
+        var choosersTxt = choosers.length ? '<div class="choosers">Выбрали: ' + choosers.join(', ') + '</div>' : '';
         var body = revealed
           ? '<span class="txt">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct">' + ans.pts + '</span>'
           : '<span class="txt" style="color:var(--muted)">закрыто — ' + esc(ans.text) + '</span><span class="pct" style="color:var(--muted)">' + ans.pts + '</span>';
-        return '<div class="line' + (top ? ' top pop' : '') + '"><span class="num">' + (k + 1) + '</span>' + body + '</div>';
+        return '<div class="line' + (top ? ' top pop' : '') + '"><span class="num">' + (k + 1) + '</span>' + body + choosersTxt + '</div>';
       }).join('') + '</div>';
       html += C.teamCards(state, q, names, cfg, -1, []);
     }

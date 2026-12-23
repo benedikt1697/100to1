@@ -110,6 +110,8 @@ body.welcome .santa{display:flex}
 .choice .tick{margin-left:.2rem;color:var(--green2);font-weight:700}
 /* миниатюра картинки прямо на варианте во время обсуждения */
 .choice .cimg{flex:none;align-self:center;height:3rem;width:auto;max-width:7rem;border-radius:.5rem;object-fit:cover;box-shadow:0 .15rem .5rem rgba(0,0,0,.4);margin-left:.4rem}
+/* экран шоумена: кто выбрал строку (даже до открытия) */
+.line .choosers{flex:none;width:100%;margin-top:.2rem;color:var(--muted);font-size:.95rem}
 
 /* ---------- команды, строки, счёт ---------- */
 .tcards{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:.7rem}
