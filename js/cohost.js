@@ -1,5 +1,5 @@
-/* Экран ведущего-шоумена (Иры): только просмотр — вопрос, варианты с очками, голоса, счёт.
-   Никаких кнопок управления нет, что-либо менять эта страница не может */
+/* Экран ведущего-шоумена (Иры): только просмотр — правила, вопрос, варианты с очками,
+   счёт голосов по командам, счёт игры. Никаких кнопок управления нет и не нужно */
 (async function () {
   'use strict';
   var L = window.L100Logic, C = window.L100;
@@ -74,42 +74,60 @@
     };
   }
 
+  /* Голоса: сколько игроков команды уже выбрали вариант — «3/4 ответили» */
   function votesHTML(state, players) {
     if (state.phase !== 'answering') return '';
     var rows = [];
     for (var t = 1; t <= cfg.teamCount; t++) {
       var members = players.filter(function (p) { return p.team_id === t; });
       if (!members.length) continue;
-      var parts = members.map(function (m) {
-        var a = m.vote && m.vote.r === state.round ? m.vote.a : null;
-        return esc(m.name) + (a != null && questions[state.round].answers[a] ? ' → «' + esc(questions[state.round].answers[a].text) + '»' : ' (думает)');
-      });
-      rows.push(C.icon(cfg, t - 1) + ' ' + parts.join(' · '));
+      var voted = members.filter(function (m) { return m.vote && m.vote.r === state.round; }).length;
+      rows.push(C.icon(cfg, t - 1) + ' ' + voted + '/' + members.length + ' ответили');
     }
-    return rows.length ? '<p class="muted" style="text-align:left">Голоса: ' + rows.join(' | ') + '</p>' : '';
+    return rows.length ? '<p class="muted" style="text-align:left">Голоса: ' + rows.join(' · ') + '</p>' : '';
   }
 
-  function viewStage(state, players, now) {
+  function rulesHTML(names) {
+    return '<div class="wrap center"><h1 class="title md">Правила игры</h1>' +
+      '<div class="card rules">' +
+      '<p class="rule">На табло — самые популярные у россиян ответы, по данным поисковиков. Чем популярнее запрос, тем больше за него очков.</p>' +
+      '<p class="rule">Каждый игрок голосует за один из вариантов. Ответ команды — тот, за который проголосовало большинство.</p>' +
+      '<p class="rule">Обычно выигрывает самый популярный ответ. В вопросах с пометкой «Наоборот» — самый непопулярный: там очки достаются за редкость.</p>' +
+      '<p class="rule">Победитель — по сумме очков за все раунды.</p>' +
+      '</div></div>';
+  }
+
+  function lobbyHTML(names, players) {
+    var cards = names.map(function (nm, i) {
+      var members = players.filter(function (p) { return p.team_id === i + 1; });
+      return '<div class="tcard"><div class="tname">' + C.icon(cfg, i) + ' ' + esc(nm) + '</div><div class="members">' +
+        (members.map(function (m) { return '<span class="mem">' + esc(m.name) + '</span>'; }).join('') || '<span class="muted">пока никого</span>') + '</div></div>';
+    }).join('');
+    var un = players.filter(function (p) { return !p.team_id; });
+    return '<div class="wrap center"><h1 class="title md">Ждём начала игры</h1>' +
+      '<div class="tcards" style="--n:' + names.length + '">' + cards + '</div>' +
+      (un.length ? '<p class="muted">Не распределены: ' + un.map(function (m) { return esc(m.name); }).join(', ') + '</p>' : '') + '</div>';
+  }
+
+  function viewStage(state, teams, players, now) {
     var teamCount = state.teamCount || cfg.teamCount;
-    var blank = [];
-    for (var i = 0; i < teamCount; i++) blank.push({ id: i + 1 });
-    var names = C.teamNames(cfg, blank);
+    var names = C.teamNames(cfg, teams);
     var score = scoresHTML(names);
     var head = topHTML(state, now);
 
-    if (state.phase === 'lobby' || state.phase === 'rules' || state.phase === 'teams') {
-      var cards = names.map(function (nm, i) {
-        var members = players.filter(function (p) { return p.team_id === i + 1; });
-        return '<div class="tcard"><div class="tname">' + C.icon(cfg, i) + ' ' + esc(nm) + '</div><div class="members">' +
-          (members.map(function (m) { return '<span class="mem">' + esc(m.name) + '</span>'; }).join('') || '<span class="muted">пока никого</span>') + '</div></div>';
+    if (state.phase === 'lobby') return head + lobbyHTML(names, players);
+    if (state.phase === 'rules') return head + rulesHTML(names);
+    if (state.phase === 'teams') return head + lobbyHTML(names, players);
+    if (state.phase === 'scores') return head + '<div class="wrap center"><h1 class="title md">Счёт</h1>' + score(state, questions) + '</div>';
+    if (state.phase === 'final') {
+      var tot = L.totals(state, questions, names.length);
+      var order = names.map(function (_, i) { return i; }).sort(function (a, b) { return tot[b] - tot[a]; });
+      var best = tot[order[0]];
+      var podium = order.map(function (i, place) {
+        return '<div class="prow' + (best > 0 && tot[i] === best ? ' win' : '') + '"><span class="place">' + (place + 1) + '</span><span>' + C.icon(cfg, i) + '</span><span class="pname">' + esc(names[i]) + '</span><span class="ppts">' + tot[i] + '</span></div>';
       }).join('');
-      var un = players.filter(function (p) { return !p.team_id; });
-      return head + '<div class="wrap center"><h1 class="title md">Ждём начала игры</h1>' +
-        '<div class="tcards" style="--n:' + teamCount + '">' + cards + '</div>' +
-        (un.length ? '<p class="muted">Не распределены: ' + un.map(function (m) { return esc(m.name); }).join(', ') + '</p>' : '') + '</div>';
-    }
-    if (state.phase === 'scores' || state.phase === 'final') {
-      return head + '<div class="wrap center">' + score(state, questions) + '</div>';
+      return head + '<div class="wrap center"><h1 class="title md">🏆 Итоги игры</h1>' +
+        '<div class="podium" style="width:min(100%,44rem);margin-top:.8rem">' + podium + '</div>' + score(state, questions) + '</div>';
     }
     var q = questions[state.round];
     if (!q) return head + '<div class="wrap center"><p class="hint">Жду вопроса…</p></div>';
@@ -119,26 +137,30 @@
       '<h1 class="q' + (results ? ' small' : '') + '">' + esc(q.question) + '</h1>' +
       (q.rare ? '<p class="rare">🔄 Наоборот! Очки — за самый редкий ответ</p>' : '') + votesHTML(state, players);
     html += '<div class="lines">' + q.answers.map(function (ans, k) {
-      var open = !results || state.revealed.indexOf(k) >= 0;   // шоумен видит все варианты сразу
+      var revealed = state.revealed.indexOf(k) >= 0;
+      var open = !results || revealed;   // шоумен видит все варианты сразу, у зала — по мере открытия
       var top = open && ans.pts === maxPts;
-      return '<div class="line' + (open ? (top ? ' top pop' : '') : ' shut') + '"><span class="num">' + (k + 1) + '</span>' +
-        (open ? '<span class="txt">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct">' + ans.pts + '</span>'
-              : '<span class="txt" style="color:var(--muted)">закрыто</span><span class="pct">' + ans.pts + '</span>') + '</div>';
+      var body = open
+        ? '<span class="txt">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct">' + ans.pts + '</span>'
+        : '<span class="txt" style="color:var(--muted)">закрыто — ' + esc(ans.text) + '</span><span class="pct" style="color:var(--muted)">' + ans.pts + '</span>';
+      return '<div class="line' + (open ? (top ? ' top pop' : '') : ' shut') + '"><span class="num">' + (k + 1) + '</span>' + body + '</div>';
     }).join('') + '</div>';
     if (results) html += C.teamCards(state, q, names, cfg, -1, []);
     html += '</div>' + score(state, questions);
     return html;
   }
 
-  /* цикл: чтение и перерисовка при изменениях; управление невозможно по построению страницы */
   (async function poll() {
     for (;;) {
       try {
         if (session && !sync.locked()) {
           var st = L.normalize(await sync.getGame());
+          var teams = await sync.listTeams();
           var players = await sync.listPlayers();
-          var html = viewStage(st, players, Date.now());
-          var k = html.length + ':' + st.phase + ':' + st.round + ':' + st.revealed.join() + ':' + JSON.stringify(st.credits);
+          var now = Date.now();
+          var html = viewStage(st, teams, players, now);
+          var tick = st.phase === 'answering' ? Math.ceil(L.timeLeftMs(st, now) / 1000) : 0;   // таймер обновляет экран раз в секунду
+          var k = html.length + ':' + st.phase + ':' + st.round + ':' + tick + ':' + st.revealed.join() + ':' + JSON.stringify(st.credits) + ':' + JSON.stringify(st.answers || []);
           if (k !== key) { key = k; app.innerHTML = html; }
           errN = 0;
           C.setErr('');
