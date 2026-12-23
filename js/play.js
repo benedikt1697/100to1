@@ -273,7 +273,7 @@
       var forced = cur != null && q.answers[cur] != null, answerText = q.answers[forced ? cur : tally.winner];
       side += '<div class="choices">' + q.answers.map(function (a, i) {
         var on = myVote === i, who = mates.filter(function (p) { return voted(p) && p.vote.a === i; });
-        return '<button class="choice' + (!forced && tally.winner === i ? ' lead' : '') + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span class="ctext">' + esc(a.text) + '</span>' +
+        return '<button class="choice' + (!forced && tally.winner === i ? ' lead' : '') + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span class="ctext">' + esc(a.text) + '</span>' + C.imageHTML(a.image, 'cimg') +
           (who.length ? '<span class="voters">' + who.map(function (p) { return p.id === me.id ? '<b>' + esc(p.name) + '</b>' : esc(p.name); }).join(', ') + '</span>' : '') +
           (on ? '<span class="tick">✓</span>' : '') + '</button>';
       }).join('') + '</div>';

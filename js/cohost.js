@@ -118,6 +118,11 @@
     if (state.phase === 'lobby') return head + lobbyHTML(names, players);
     if (state.phase === 'rules') return head + rulesHTML(names);
     if (state.phase === 'teams') return head + lobbyHTML(names, players);
+    if (state.phase === 'roundintro') {
+      var mr = roundMeta(state.round) || { n: '', title: '' };
+      return head + '<div class="wrap center"><p class="roundbig">Раунд ' + mr.n + '</p>' +
+        '<h1 class="title md">' + esc(mr.title) + '</h1><p class="hint">Объявите раунд — вопроса у зала ещё нет</p></div>';
+    }
     if (state.phase === 'scores') return head + '<div class="wrap center"><h1 class="title md">Счёт</h1>' + score(state, questions) + '</div>';
     if (state.phase === 'final') {
       var tot = L.totals(state, questions, names.length);

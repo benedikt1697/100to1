@@ -108,6 +108,8 @@ body.welcome .santa{display:flex}
 .num{display:flex;flex:none;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:50%;background:linear-gradient(135deg,var(--purple) 45%,var(--berry));box-shadow:0 .15rem .4rem rgba(0,0,0,.4);color:#fff;font:700 1.05rem Rubik,Arial,sans-serif}
 .lines .line:nth-child(even) .num{background:linear-gradient(135deg,var(--green) 40%,var(--lime));color:#04240f}
 .choice .tick{margin-left:.2rem;color:var(--green2);font-weight:700}
+/* миниатюра картинки прямо на варианте во время обсуждения */
+.choice .cimg{flex:none;align-self:center;height:3rem;width:auto;max-width:7rem;border-radius:.5rem;object-fit:cover;box-shadow:0 .15rem .5rem rgba(0,0,0,.4);margin-left:.4rem}
 
 /* ---------- команды, строки, счёт ---------- */
 .tcards{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:.7rem}
