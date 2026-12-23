@@ -182,6 +182,16 @@
     var v = Math.round(A.getVolume() * 100);
     return '<label class="vol" title="Громкость музыки и звуков">' + (v ? '🔊' : '🔇') + '<input id="vol" type="range" min="0" max="100" value="' + v + '"></label>';
   }
+  /* детерминированный порядок отображения: стабилен в течение всего вопроса (seed от дедлайна) */
+  function st_deadline(state) { return state.deadline || (state.round + 1) * 1000; }
+  function shuffleOrder(count, seed) {
+    var idx = [];
+    for (var i = 0; i < count; i++) idx.push(i);
+    return idx.sort(function (a, b) {
+      return (Math.sin((a + 1) * 12.9898 + seed * 78.233) * 43758.5453 % 1) - (Math.sin((b + 1) * 12.9898 + seed * 78.233) * 43758.5453 % 1);
+    });
+  }
+
   function topHTML(tag, names, withTimer) {
     var m = roundMeta(state.round), pos = m ? '<span class="tag">вопрос ' + (state.round + 1) + ' из ' + questions.length + '</span>' : '';
     return '<div class="top"><span class="round">' + roundLabel() + '<span class="tag">' + tag + '</span>' + pos + '</span><span class="grow"></span>' +
@@ -271,7 +281,11 @@
       var myVote = mine && voted(mine) ? mine.vote.a : null;
       var tally = L.voteTally(mates.filter(voted).map(function (p) { return p.vote; }), q.answers.length);
       var forced = cur != null && q.answers[cur] != null, answerText = q.answers[forced ? cur : tally.winner];
-      side += '<div class="choices">' + q.answers.map(function (a, i) {
+      /* варианты при голосовании перемешаны (детерминированно по вопросу), при разборе — по порядку */
+      var seed = st_deadline(state);
+      var order = shuffleOrder(q.answers.length, seed);
+      side += '<div class="choices">' + order.map(function (orig) {
+        var a = q.answers[orig], i = orig;
         var on = myVote === i, who = mates.filter(function (p) { return voted(p) && p.vote.a === i; });
         return '<button class="choice' + (!forced && tally.winner === i ? ' lead' : '') + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span class="ctext">' + esc(a.text) + '</span>' + C.imageHTML(a.image, 'cimg') +
           (who.length ? '<span class="voters">' + who.map(function (p) { return p.id === me.id ? '<b>' + esc(p.name) + '</b>' : esc(p.name); }).join(', ') + '</span>' : '') +

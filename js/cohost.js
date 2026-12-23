@@ -48,6 +48,23 @@
     }
   }
 
+  function nextScreenHTML(state, questions2) {
+    var txt = '';
+    if (state.phase === 'lobby') txt = 'правила игры';
+    else if (state.phase === 'rules') txt = 'составы команд';
+    else if (state.phase === 'teams') txt = 'заставка раунда';
+    else if (state.phase === 'roundintro') txt = 'вопрос';
+    else if (state.phase === 'answering') txt = 'разбор ответов';
+    else if (state.phase === 'results') txt = L.nextIndex(state, questions2.length) < 0 ? 'итоги игры' : 'счёт после вопроса';
+    else if (state.phase === 'scores') txt = L.nextIndex(state, questions2.length) < 0 ? 'итоги игры' : (function () {
+      var n = L.nextIndex(state, questions2.length);
+      var m = typeof roundMeta === 'function' ? roundMeta(n) : null;
+      return m ? 'заставка раунда' : 'вопрос';
+    })();
+    else return '';
+    return '<span class="tag">дальше: ' + txt + '</span>';
+  }
+
   function topHTML(state, now) {
     var answering = state.phase === 'answering';
     var head = state.phase === 'final' ? '<span class="round">🏆 Финал</span>' : state.phase === 'scores'
@@ -61,7 +78,7 @@
       var left = Math.max(0, Math.ceil(L.timeLeftMs(state, now) / 1000));
       timer = '<span class="team-pill">⏱ ' + Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2) + '</span>';
     }
-    return '<div class="top">' + head + '<span class="grow"></span>' + timer + '</div>';
+    return '<div class="top">' + head + nextScreenHTML(state, questions) + '<span class="grow"></span>' + timer + '</div>';
   }
 
   function scoresHTML(names) {
@@ -138,19 +155,37 @@
     if (!q) return head + '<div class="wrap center"><p class="hint">Жду вопроса…</p></div>';
     var results = state.phase === 'results';
     var maxPts = Math.max.apply(null, q.answers.map(function (a) { return a.pts || 0; }));
+    /* при обсуждении варианты перемешаны так же, как у игроков (seed от дедлайна); при разборе — по порядку */
+    var seed = state.deadline || (state.round + 1) * 1000;
+    var order = results ? q.answers.map(function (_, k) { return k; })
+      : (function () { var idx = []; for (var i = 0; i < q.answers.length; i++) idx.push(i); return idx.sort(function (a, b) { return (Math.sin((a + 1) * 12.9898 + seed * 78.233) * 43758.5453 % 1) - (Math.sin((b + 1) * 12.9898 + seed * 78.233) * 43758.5453 % 1); }); })();
     var html = head + '<div class="wrap">' +
       '<h1 class="q' + (results ? ' small' : '') + '">' + esc(q.question) + '</h1>' +
       (q.rare ? '<p class="rare">🔄 Наоборот! Очки — за самый редкий ответ</p>' : '') + votesHTML(state, players);
-    html += '<div class="lines">' + q.answers.map(function (ans, k) {
-      var revealed = state.revealed.indexOf(k) >= 0;
-      var open = !results || revealed;   // шоумен видит все варианты сразу, у зала — по мере открытия
-      var top = open && ans.pts === maxPts;
-      var body = open
-        ? '<span class="txt">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct">' + ans.pts + '</span>'
-        : '<span class="txt" style="color:var(--muted)">закрыто — ' + esc(ans.text) + '</span><span class="pct" style="color:var(--muted)">' + ans.pts + '</span>';
-      return '<div class="line' + (open ? (top ? ' top pop' : '') : ' shut') + '"><span class="num">' + (k + 1) + '</span>' + body + '</div>';
-    }).join('') + '</div>';
-    if (results) html += C.teamCards(state, q, names, cfg, -1, []);
+    /* голосование: варианты перемешаны */
+    if (!results) {
+      html += '<div class="choices">' + order.map(function (k) {
+        var ans = q.answers[k];
+        return '<button class="choice" data-a="' + k + '"><span class="num">' + (order.indexOf(k) + 1) + '</span><span class="ctext">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'cimg') + '</button>';
+      }).join('') + '</div>';
+      /* бледное будущее табло: что ведущий откроет при разборе */
+      html += '<div class="lines" style="opacity:.5">' + q.answers.map(function (ans, k) {
+        var top = ans.pts === maxPts;
+        return '<div class="line shut' + (top ? ' top' : '') + '"><span class="num">' + (k + 1) + '</span>' +
+          '<span class="txt" style="color:var(--muted)">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct" style="color:var(--muted)">' + ans.pts + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      /* разбор: строки в исходном порядке, неоткрытые — бледно с ответом */
+      html += '<div class="lines">' + q.answers.map(function (ans, k) {
+        var revealed = state.revealed.indexOf(k) >= 0;
+        var top = revealed && ans.pts === maxPts;
+        var body = revealed
+          ? '<span class="txt">' + esc(ans.text) + '</span>' + C.imageHTML(ans.image, 'lim') + '<span class="pct">' + ans.pts + '</span>'
+          : '<span class="txt" style="color:var(--muted)">закрыто — ' + esc(ans.text) + '</span><span class="pct" style="color:var(--muted)">' + ans.pts + '</span>';
+        return '<div class="line' + (top ? ' top pop' : '') + '"><span class="num">' + (k + 1) + '</span>' + body + '</div>';
+      }).join('') + '</div>';
+      html += C.teamCards(state, q, names, cfg, -1, []);
+    }
     html += '</div>' + score(state, questions);
     return html;
   }

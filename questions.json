@@ -182,22 +182,22 @@
           "answers": [
             {
               "text": "Оливье с курицей",
-              "pts": 1,
+              "pts": 2,
               "image": "olivie_kuritsa.webp"
             },
             {
               "text": "Оливье с говядиной",
-              "pts": 2,
+              "pts": 3,
               "image": "olivie_govyadina.webp"
             },
             {
               "text": "Оливье с языком",
-              "pts": 3,
+              "pts": 4,
               "image": "olivie_yazyk.webp"
             },
             {
-              "text": "Оливье с варёной колбасой",
-              "pts": 4,
+              "text": "Оливье с колбасой",
+              "pts": 1,
               "image": "olivie_kolbasa.webp"
             },
             {
@@ -214,7 +214,7 @@
       "questions": [
         {
           "type": "choice",
-          "question": "Кому россияне чаще выбирают подарок на Новый год?",
+          "question": "Кому сложнее всего выбирать подарок на Новый год?",
           "answers": [
             {
               "text": "Ребёнку",
