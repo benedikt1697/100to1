@@ -5,7 +5,7 @@
   var esc = C.esc, app = document.getElementById('app'), hint = document.getElementById('soundhint');
   var cfg, questions, sync, rounds = [], me = null;
   var state = L.normalize(null), teams = [], players = [], prev = null, key = '';
-  var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1, editingName = false;
+  var joinErr = '', joinDraft = { name: '', pin: '' }, nameDraft = '', freeDraft = '', editingRound = -1, editingName = false, joining = false;
   var wasUp = false, tickSec = -1, tickN = 0, teamsDirty = true, playersDirty = true, scoredRound = -2;
   var freshLines = [], freshCards = [], freshMiss = false;
   var contentVersion = -1;   // номер версии вопросов, которую страница уже получила
@@ -85,8 +85,9 @@
       if (me && me.team > cfg.teamCount) { me.team = 0; saveMe(); }
       if (r[2]) { players = r[2]; playersDirty = false; }
       if (me) {
-        // игру сбросили — запись игрока стёрлась, заходим заново (снова без команды)
-        if (!players.some(function (p) { return p.id === me.id; })) {
+        // игру сбросили — запись игрока стёрлась, заходим заново (снова без команды).
+        // Только по свежему списку (r[2]): по устаревшему кэшу после сброса решаем «перевойти» и плодим дубли
+        if (r[2] && !players.some(function (p) { return p.id === me.id; })) {
           me.id = (await sync.join(me.name, 0)).id; saveMe();
           players = await sync.listPlayers(); playersDirty = false;
         }
@@ -380,19 +381,23 @@
       join.elements.pin.oninput = function () { joinDraft.pin = this.value; };
       join.onsubmit = async function (e) {
         e.preventDefault();
-        var name = join.elements.name.value.trim().slice(0, 30) || 'Игрок';
-        var typed = join.elements.pin.value.trim(), ok = false;
-        try { ok = await sync.unlock(typed); } catch (err) { return fail(err); }
-        if (!ok) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
+        if (joining) return;   // повторные «Войти», пока первый запрос ещё идёт, не создают дубли игрока
+        joining = true;
         try {
-          var row = await sync.join(name, 0);   // команду назначит ведущий
-          me = { id: row.id, name: name, team: row.team_id || 0, sessionId: state.sessionId || 0 };
-          if (cfg.mode !== 'local') { me.pin = typed; sync.setPlayerId(me.id); }   // по ПИНу вход возобновится после перезагрузки
-          saveMe();
-          joinErr = ''; joinDraft = { name: '', pin: '' };
-          await loadContent(true);
-          bump(); await refresh();
-        } catch (err) { fail(err); }
+          var name = join.elements.name.value.trim().slice(0, 30) || 'Игрок';
+          var typed = join.elements.pin.value.trim(), ok = false;
+          try { ok = await sync.unlock(typed); } catch (err) { return fail(err); }
+          if (!ok) { joinErr = 'Неверный ПИН — спросите ведущего'; return draw(true); }
+          try {
+            var row = await sync.join(name, 0);   // команду назначит ведущий
+            me = { id: row.id, name: name, team: row.team_id || 0, sessionId: state.sessionId || 0 };
+            if (cfg.mode !== 'local') { me.pin = typed; sync.setPlayerId(me.id); }   // по ПИНу вход возобновится после перезагрузки
+            saveMe();
+            joinErr = ''; joinDraft = { name: '', pin: '' };
+            await loadContent(true);
+            bump(); await refresh();
+          } catch (err) { fail(err); }
+        } finally { joining = false; }
       };
     }
     var quit = document.getElementById('quit');
