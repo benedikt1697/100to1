@@ -189,7 +189,19 @@ window.L100Sync = (function () {
           return Object.keys(body).length ? req('teams.json', 'PATCH', body) : null;
         });
       },
-      join: function (name, teamId) {
+      join: async function (name, teamId) {
+        // игрок с таким именем уже есть — возвращаем его же запись: повторный «Войти», перезагрузка
+        // страницы или вход с второго устройства не плодят одноимённых дублей в лобби
+        var map = (await req('players.json')) || {}, wanted = String(name).trim().toLowerCase();
+        for (var id in map) {
+          var row;
+          try { row = await openRow(id, map[id]); } catch (e) { continue; }
+          if (row && String(row.name || '').trim().toLowerCase() === wanted) {
+            var cell = await sealWith(key, now());
+            await req('players/' + encodeURIComponent(id) + '/last_seen.json', 'PUT', cell);
+            return { id: id, name: name, team_id: row.team_id || teamId || 0 };
+          }
+        }
         return seal({ name: name, team_id: teamId, last_seen: now() }).then(function (body) {
           return req('players.json', 'POST', body).then(function (res) { return { id: res.name, name: name, team_id: teamId }; });
         });

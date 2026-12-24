@@ -288,7 +288,7 @@
       side += '<div class="choices">' + order.map(function (orig) {
         var a = q.answers[orig], i = orig;
         var on = myVote === i, who = mates.filter(function (p) { return voted(p) && p.vote.a === i; });
-        return '<button class="choice' + (!forced && tally.winner === i ? ' lead' : '') + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="num">' + (i + 1) + '</span><span class="ctext">' + esc(a.text) + '</span>' + C.imageHTML(a.image, 'cimg') +
+        return '<button class="choice' + (!forced && tally.winner === i ? ' lead' : '') + (on ? ' on' : '') + '" data-a="' + i + '"' + (locked ? ' disabled' : '') + '><span class="ctext">' + esc(a.text) + '</span>' + C.imageHTML(a.image, 'cimg') +
           (who.length ? '<span class="voters">' + who.map(function (p) { return p.id === me.id ? '<b>' + esc(p.name) + '</b>' : esc(p.name); }).join(', ') + '</span>' : '') +
           (on ? '<span class="tick">✓</span>' : '') + '</button>';
       }).join('') + '</div>';
@@ -383,6 +383,8 @@
         e.preventDefault();
         if (joining) return;   // повторные «Войти», пока первый запрос ещё идёт, не создают дубли игрока
         joining = true;
+        var btn = join.querySelector('button[type="submit"]');
+        if (btn) { btn.disabled = true; btn.textContent = 'Входим…'; }
         try {
           var name = join.elements.name.value.trim().slice(0, 30) || 'Игрок';
           var typed = join.elements.pin.value.trim(), ok = false;
@@ -397,7 +399,7 @@
             await loadContent(true);
             bump(); await refresh();
           } catch (err) { fail(err); }
-        } finally { joining = false; }
+        } finally { joining = false; if (btn) { btn.disabled = false; btn.textContent = 'Войти в игру'; } }
       };
     }
     var quit = document.getElementById('quit');
